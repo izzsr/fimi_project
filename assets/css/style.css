@@ -1,0 +1,1000 @@
+/* ==========================================================================
+   FiMi (FitMind) - Master Stylesheet
+   Responsive Mobile-First Flexbox & CSS Grid (320px - 1920px)
+   WCAG 2.1 AA Contrast Compliant | Zero External CDN Dependencies
+   ========================================================================== */
+
+:root {
+    /* Brand & Accent Colors (Matched to Figma UI-01 to UI-06) */
+    --primary: #1d63ed;
+    --primary-hover: #174ec0;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+
+    /* Neutrals & Surfaces */
+    --bg-page: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f1f5f9;
+    --bg-hero-tint: #eef4ff;
+    --bg-footer-dark: #111827;
+
+    /* Typography */
+    --text-main: #0f172a;
+    --text-body: #475569;
+    --text-muted: #64748b;
+    --text-inverse: #ffffff;
+
+    /* Borders & Dividers */
+    --border-color: #e2e8f0;
+    --border-strong: #cbd5e1;
+
+    /* Semantic Status Colors */
+    --success: #047857;
+    --success-bright: #059669;
+    --success-bg: #ecfdf5;
+    --success-border: #a7f3d0;
+
+    --warning: #b45309;
+    --warning-bg: #fef3c7;
+    --warning-border: #fde68a;
+
+    --danger: #b91c1c;
+    --danger-bright: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+
+    /* Layout & Radii */
+    --container-max: 1180px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-pill: 9999px;
+
+    /* Shadows */
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
+    --shadow-lg: 0 14px 36px rgba(15, 23, 42, 0.08);
+
+    /* Typography Scale (>= 14px body per NFR-02) */
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                 Helvetica, Arial, sans-serif;
+}
+
+/* Base Reset */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    font-family: var(--font-sans);
+    font-size: 0.9375rem; /* 15px >= 14px minimum */
+    line-height: 1.6;
+    color: var(--text-body);
+    background-color: var(--bg-page);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main {
+    flex: 1 0 auto;
+}
+
+img,
+svg {
+    display: block;
+    max-width: 100%;
+}
+
+a {
+    color: var(--primary);
+    text-decoration: none;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+a:hover {
+    color: var(--primary-hover);
+}
+
+:focus-visible {
+    outline: 3px solid rgba(29, 99, 237, 0.45);
+    outline-offset: 2px;
+}
+
+h1, h2, h3, h4 {
+    color: var(--text-main);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+}
+
+/* Layout Container */
+.container {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+/* ==========================================================================
+   1. Header & Role-Isolated Navigation (UI-01 to UI-06)
+   ========================================================================== */
+
+.site-header {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-color);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.navbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    min-height: 68px;
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
+}
+
+.brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    color: var(--text-main);
+}
+
+.brand-link:hover {
+    color: var(--text-main);
+}
+
+.brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background-color: var(--primary);
+    color: var(--text-inverse);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.brand-text {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.45rem;
+}
+
+.brand-name {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--text-main);
+    letter-spacing: -0.03em;
+}
+
+.brand-sub {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.brand-divider {
+    color: var(--border-strong);
+    margin: 0 0.15rem;
+}
+
+/* Public & Portal Nav Links (Mobile wraps cleanly to 2nd row per Figma) */
+.nav-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    list-style: none;
+    order: 3;
+    width: 100%;
+    border-top: 1px solid var(--bg-subtle);
+    padding-top: 0.65rem;
+}
+
+.nav-links a {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-body);
+    padding: 0.35rem 0.1rem;
+    border-bottom: 2px solid transparent;
+}
+
+.nav-links a:hover {
+    color: var(--primary);
+}
+
+.nav-links a.active {
+    color: var(--primary);
+    font-weight: 600;
+    border-bottom-color: var(--primary);
+}
+
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    order: 2;
+}
+
+/* Auth Header Variant (UI-02) */
+.navbar-auth .nav-back-wrap {
+    order: 3;
+    width: 100%;
+    border-top: 1px solid var(--bg-subtle);
+    padding-top: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.nav-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.nav-back-link:hover {
+    color: var(--primary);
+}
+
+.teacher-user-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+/* ==========================================================================
+   2. Buttons, Pills & Badges
+   ========================================================================== */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.65rem 1.2rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease,
+                color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-pill {
+    border-radius: var(--radius-pill);
+    padding: 0.55rem 1.15rem;
+}
+
+.btn-lg {
+    padding: 0.8rem 1.4rem;
+    font-size: 0.9375rem;
+}
+
+.btn-block {
+    width: 100%;
+}
+
+.btn-primary {
+    background-color: var(--primary);
+    color: var(--text-inverse);
+}
+
+.btn-primary:hover {
+    background-color: var(--primary-hover);
+    color: var(--text-inverse);
+}
+
+.btn-outline {
+    background-color: var(--bg-surface);
+    color: var(--text-main);
+    border-color: var(--border-strong);
+}
+
+.btn-outline:hover {
+    background-color: var(--bg-subtle);
+    border-color: #94a3b8;
+    color: var(--text-main);
+}
+
+.btn-success {
+    background-color: var(--success-bright);
+    color: var(--text-inverse);
+}
+
+.btn-success:hover {
+    background-color: var(--success);
+    color: var(--text-inverse);
+}
+
+.badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.8rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    border: 1px solid var(--primary-border);
+}
+
+.badge-pill--uppercase {
+    text-transform: uppercase;
+}
+
+.badge-pill--success {
+    background-color: var(--success-bg);
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.badge-pill--warning {
+    background-color: var(--warning-bg);
+    color: var(--warning);
+    border-color: var(--warning-border);
+}
+
+.eyebrow {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--primary);
+    margin-bottom: 0.5rem;
+}
+
+/* ==========================================================================
+   3. Contextual Alert Banners (Green / Red / Yellow)
+   ========================================================================== */
+
+.alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+    margin-bottom: 1.15rem;
+}
+
+.alert svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.alert-success {
+    background-color: var(--success-bg);
+    border-color: var(--success-border);
+    color: var(--success);
+}
+
+.alert-danger {
+    background-color: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger);
+}
+
+.alert-warning {
+    background-color: var(--warning-bg);
+    border-color: var(--warning-border);
+    color: var(--warning);
+}
+
+.is-hidden {
+    display: none !important;
+}
+
+/* ==========================================================================
+   4. Landing Page Sections (UI-01: index.php & about.php)
+   ========================================================================== */
+
+/* Hero Section */
+.hero-section {
+    background-color: var(--bg-page);
+    padding: 2.5rem 0 3.25rem;
+}
+
+.hero-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: center;
+}
+
+.hero-content h1 {
+    font-size: 1.875rem;
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+}
+
+.hero-lead {
+    font-size: 1rem;
+    color: var(--text-body);
+    margin-bottom: 1.75rem;
+    max-width: 54ch;
+}
+
+.hero-cta-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* Hero Right Preview Card */
+.hero-visual-frame {
+    background-color: var(--bg-hero-tint);
+    border-radius: var(--radius-xl);
+    padding: 1.25rem;
+}
+
+.hero-visual-card {
+    background-color: var(--bg-surface);
+    border-radius: var(--radius-lg);
+    padding: 1.4rem;
+    box-shadow: var(--shadow-md);
+    border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.hero-visual-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.9rem;
+}
+
+.hero-visual-card h2 {
+    font-size: 1.25rem;
+    margin-bottom: 1.15rem;
+}
+
+.mini-pillar-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.65rem;
+    margin-bottom: 1.1rem;
+}
+
+.mini-pillar {
+    background-color: var(--bg-page);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.mini-pillar-icon {
+    color: var(--primary);
+}
+
+.mini-pillar span {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.hero-visual-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--success);
+}
+
+/* Features / SDG 4 Section */
+.features-section {
+    background-color: var(--bg-surface);
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    padding: 3rem 0;
+}
+
+.section-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.75rem;
+}
+
+.section-header-row h2 {
+    font-size: 1.5rem;
+}
+
+.card-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+}
+
+.feature-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.feature-card:hover {
+    box-shadow: var(--shadow-md);
+}
+
+.icon-tile {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+
+.feature-card h3 {
+    font-size: 1.0625rem;
+    margin-bottom: 0.45rem;
+}
+
+.feature-card p {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+}
+
+/* About & Contact Split Section */
+.contact-section {
+    background-color: var(--bg-page);
+    padding: 3.25rem 0;
+}
+
+.contact-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: start;
+}
+
+.about-blurb h2 {
+    font-size: 1.75rem;
+    margin-bottom: 1rem;
+}
+
+.about-blurb p {
+    font-size: 0.9375rem;
+    color: var(--text-body);
+    margin-bottom: 1.25rem;
+    max-width: 48ch;
+}
+
+.inline-icon-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--primary);
+}
+
+.contact-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.contact-card h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin-bottom: 1.25rem;
+}
+
+/* ==========================================================================
+   5. Forms, Inputs & Auth Card (UI-01 & UI-02)
+   ========================================================================== */
+
+.form-row-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+}
+
+.form-group {
+    margin-bottom: 1.1rem;
+}
+
+.form-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 0.45rem;
+}
+
+.form-control {
+    width: 100%;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    color: var(--text-main);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 0.68rem 0.9rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control::placeholder {
+    color: #94a3b8;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(29, 99, 237, 0.15);
+}
+
+.form-control.is-invalid {
+    border-color: var(--danger-bright);
+    background-color: #fffafa;
+}
+
+.form-control.is-invalid:focus {
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+}
+
+textarea.form-control {
+    min-height: 112px;
+    resize: vertical;
+}
+
+/* Password Eye Wrapper */
+.input-icon-wrap {
+    position: relative;
+}
+
+.input-icon-wrap .form-control {
+    padding-right: 2.75rem;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    padding: 0.35rem;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+.toggle-password:hover {
+    color: var(--text-main);
+    background-color: var(--bg-subtle);
+}
+
+/* Account Registration Card (UI-02) */
+.auth-page-section {
+    padding: 2.25rem 0 3rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 470px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-xl);
+    padding: 2rem 1.5rem;
+    box-shadow: var(--shadow-lg);
+}
+
+.auth-card-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    margin-bottom: 0.55rem;
+}
+
+.auth-title-bar {
+    width: 44px;
+    height: 3px;
+    background-color: var(--primary);
+    border-radius: 2px;
+    margin-bottom: 0.9rem;
+}
+
+.auth-subtitle {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin-bottom: 1.5rem;
+}
+
+/* Role Radio Selector Cards */
+.role-selector-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+}
+
+.role-option {
+    position: relative;
+    cursor: pointer;
+}
+
+.role-option input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.role-card {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.72rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--text-body);
+    transition: all 0.15s ease;
+}
+
+.role-radio-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--border-strong);
+    background-color: var(--bg-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.role-option input[type="radio"]:checked + .role-card {
+    border-color: var(--primary);
+    background-color: var(--primary-soft);
+    color: var(--text-main);
+}
+
+.role-option input[type="radio"]:checked + .role-card .role-radio-dot {
+    border-color: var(--primary);
+    border-width: 5px;
+}
+
+.role-option input[type="radio"]:focus-visible + .role-card {
+    outline: 3px solid rgba(29, 99, 237, 0.45);
+    outline-offset: 2px;
+}
+
+.auth-footer-link {
+    text-align: center;
+    margin-top: 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.auth-tagline {
+    margin-top: 1.35rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+
+/* ==========================================================================
+   6. About Page Specific Components (about.php)
+   ========================================================================== */
+
+.page-banner {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-color);
+    padding: 2.5rem 0;
+}
+
+.page-banner h1 {
+    font-size: 1.875rem;
+    margin: 0.5rem 0 0.85rem;
+}
+
+.page-banner p {
+    max-width: 66ch;
+    font-size: 1rem;
+}
+
+.team-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.team-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1.15rem 1.25rem;
+}
+
+.team-card h4 {
+    font-size: 0.9375rem;
+    margin-bottom: 0.25rem;
+}
+
+.team-role {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.team-id {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+}
+
+/* ==========================================================================
+   7. Footers (Public Dark Footer & Portal Minimal Footer)
+   ========================================================================== */
+
+.site-footer-dark {
+    background-color: var(--bg-footer-dark);
+    color: #e2e8f0;
+    padding: 1.25rem 0;
+    text-align: center;
+    font-size: 0.8125rem;
+}
+
+.site-footer-portal {
+    background-color: var(--bg-page);
+    border-top: 1px solid var(--border-color);
+    padding: 1.15rem 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+
+.portal-footer-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+/* ==========================================================================
+   8. Responsive Breakpoints (md >= 768px, lg >= 1024px)
+   ========================================================================== */
+
+@media (min-width: 768px) {
+    .container {
+        padding-left: 1.75rem;
+        padding-right: 1.75rem;
+    }
+
+    .nav-links {
+        order: 2;
+        width: auto;
+        border-top: none;
+        padding-top: 0;
+        gap: 1.75rem;
+    }
+
+    .nav-actions {
+        order: 3;
+    }
+
+    .navbar-auth .nav-back-wrap {
+        order: 2;
+        width: auto;
+        border-top: none;
+        padding-top: 0;
+    }
+
+    .hero-section {
+        padding: 3.75rem 0 4.25rem;
+    }
+
+    .hero-content h1 {
+        font-size: 2.35rem;
+    }
+
+    .hero-cta-group {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .card-grid-3 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .form-row-2 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .auth-card {
+        padding: 2.35rem 2.25rem;
+    }
+
+    .team-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .portal-footer-inner {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+
+@media (min-width: 1024px) {
+    .hero-grid {
+        grid-template-columns: 1.12fr 0.88fr;
+        gap: 3rem;
+    }
+
+    .hero-content h1 {
+        font-size: 2.65rem;
+    }
+
+    .card-grid-3 {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .contact-grid {
+        grid-template-columns: 0.95fr 1.05fr;
+        gap: 3.5rem;
+    }
+
+    .team-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
