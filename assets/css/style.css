@@ -998,3 +998,36 @@ textarea.form-control {
         grid-template-columns: repeat(3, 1fr);
     }
 }
+
+
+/* Demo Quick Access Panel (login.php Week 10 Pitch) */
+.demo-access-box {
+    margin-top: 1.35rem;
+    padding: 0.95rem 1rem;
+    background-color: var(--bg-page);
+    border: 1px dashed var(--primary-border);
+    border-radius: var(--radius-md);
+}
+
+.demo-access-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    text-align: center;
+    margin-bottom: 0.65rem;
+}
+
+.demo-btn-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+}
+
+@media (min-width: 480px) {
+    .demo-btn-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}

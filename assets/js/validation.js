@@ -157,5 +157,39 @@
                 }
             });
         }
+
+
+        /* 5. Account Login Form (login.php - UI-02) */
+        const $loginForm = $('#loginForm');
+        if ($loginForm.length) {
+            const $loginEmail = $('#login_email');
+            const $loginPass = $('#login_password');
+            const $loginErrBox = $('#loginErrorBox');
+            const $loginErrText = $('#loginErrorText');
+
+            $loginForm.on('submit', function (e) {
+                const emailVal = ($loginEmail.val() || '').trim();
+                const passVal = $loginPass.val() || '';
+
+                $loginEmail.removeClass('is-invalid');
+                $loginPass.removeClass('is-invalid');
+
+                if (!EMAIL_REGEX.test(emailVal)) {
+                    $loginEmail.addClass('is-invalid');
+                    showError($loginErrBox, $loginErrText, '[!] Please enter a valid email address.');
+                    e.preventDefault();
+                    return;
+                }
+
+                if (passVal === '') {
+                    $loginPass.addClass('is-invalid');
+                    showError($loginErrBox, $loginErrText, '[!] Please enter your password.');
+                    e.preventDefault();
+                    return;
+                }
+
+                clearError($loginErrBox, $loginErrText);
+            });
+        }
     });
 })(jQuery);
