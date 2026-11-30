@@ -998,3 +998,627 @@ textarea.form-control {
         grid-template-columns: repeat(3, 1fr);
     }
 }
+
+
+/* Demo Quick Access Panel (login.php Week 10 Pitch) */
+.demo-access-box {
+    margin-top: 1.35rem;
+    padding: 0.95rem 1rem;
+    background-color: var(--bg-page);
+    border: 1px dashed var(--primary-border);
+    border-radius: var(--radius-md);
+}
+
+.demo-access-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    text-align: center;
+    margin-bottom: 0.65rem;
+}
+
+.demo-btn-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+}
+
+@media (min-width: 480px) {
+    .demo-btn-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* ==========================================================================
+   9. Student & Teacher Portal Components (UI-03, UI-04, UI-06)
+   ========================================================================== */
+
+.portal-main {
+    padding: 2rem 0 3.25rem;
+}
+
+.portal-page-header {
+    margin-bottom: 1.5rem;
+}
+
+.portal-page-header h1 {
+    font-size: 1.75rem;
+    margin-bottom: 0.4rem;
+}
+
+.mb-0 {
+    margin-bottom: 0 !important;
+}
+
+.text-muted {
+    color: var(--text-muted);
+}
+
+.text-success {
+    color: var(--success);
+}
+
+.text-danger {
+    color: var(--danger);
+}
+
+.font-semibold {
+    font-weight: 600;
+}
+
+.input-right-icon {
+    position: absolute;
+    right: 0.8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+/* UI-03: Filter Bar & Notes Directory */
+.filter-bar-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.filter-bar-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+    align-items: end;
+}
+
+.notes-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    margin-bottom: 1rem;
+    color: var(--text-main);
+}
+
+.notes-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.note-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-top: 4px solid var(--primary);
+    border-radius: var(--radius-lg);
+    padding: 1.4rem;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.note-card--green {
+    border-top-color: var(--success-bright);
+}
+
+.note-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.note-card h2 {
+    font-size: 1.2rem;
+}
+
+.note-meta-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+
+.note-meta-list li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.note-preview-box,
+.note-full-body,
+.teacher-explanation-box {
+    background-color: var(--bg-page);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 0.9rem 1rem;
+    font-size: 0.875rem;
+}
+
+.note-preview-label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+}
+
+.notes-collab-foot {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+
+/* UI-04: Quiz Arena & Instant Feedback */
+.quiz-workspace-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: start;
+}
+
+.quiz-col-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+}
+
+.quiz-col-head h2 {
+    font-size: 1.15rem;
+}
+
+.quiz-col-sub {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+}
+
+.quiz-question-card,
+.rationale-card,
+.feedback-guide-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem;
+    margin-bottom: 1rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.quiz-question-card.is-invalid {
+    border-color: var(--danger-bright);
+    background-color: #fffafa;
+}
+
+.quiz-q-label {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 0.45rem;
+}
+
+.quiz-question-card h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+}
+
+.quiz-options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.quiz-option {
+    position: relative;
+    cursor: pointer;
+}
+
+.quiz-option input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.quiz-option-box {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.78rem 0.95rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    color: var(--text-main);
+    background-color: var(--bg-surface);
+    transition: all 0.15s ease;
+}
+
+.quiz-radio-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--border-strong);
+    flex-shrink: 0;
+}
+
+.quiz-option input[type="radio"]:checked + .quiz-option-box {
+    border-color: var(--primary);
+    background-color: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.quiz-option input[type="radio"]:checked + .quiz-option-box .quiz-radio-dot {
+    border-color: var(--primary);
+    border-width: 5px;
+}
+
+.quiz-actions-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.guide-list {
+    padding-left: 1.15rem;
+    font-size: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0.75rem 0 1.1rem;
+}
+
+.feedback-layout {
+    max-width: 780px;
+}
+
+.feedback-summary-card {
+    border-radius: var(--radius-lg);
+    padding: 1.35rem 1.5rem;
+    border: 1px solid var(--success-border);
+    background-color: var(--success-bg);
+    color: var(--success);
+    margin-bottom: 1.15rem;
+}
+
+.feedback-summary-card--fail {
+    border-color: var(--danger-border);
+    background-color: var(--danger-bg);
+    color: var(--danger);
+}
+
+.feedback-summary-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 0.45rem;
+}
+
+.feedback-summary-label {
+    font-size: 0.8125rem;
+}
+
+.feedback-score-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.65rem;
+    margin: 0.2rem 0 0.35rem;
+}
+
+.feedback-score-big {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+
+.feedback-status-line {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.rationale-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.9rem;
+    margin-bottom: 1.25rem;
+}
+
+.rationale-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.35rem;
+}
+
+.rationale-verdict {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+}
+
+.feedback-cta-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* UI-06: Teacher Workstation, Inventory Table & Question Authoring */
+.teacher-action-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-bottom: 1.5rem;
+}
+
+.inventory-card,
+.authoring-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 1.5rem;
+}
+
+.inventory-card-head,
+.authoring-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.1rem;
+}
+
+.inventory-card-head h2 {
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.inventory-count-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background-color: var(--bg-subtle);
+    padding: 0.25rem 0.7rem;
+    border-radius: var(--radius-pill);
+}
+
+.inventory-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.inventory-table thead {
+    display: none;
+}
+
+.inventory-table tr {
+    display: block;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 0.85rem;
+    margin-bottom: 0.75rem;
+}
+
+.inventory-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+}
+
+.inventory-table td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.table-actions {
+    display: flex;
+    gap: 1rem;
+}
+
+.action-edit {
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.action-delete {
+    font-weight: 600;
+    color: var(--danger-bright);
+}
+
+.icon-close-btn {
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--text-muted);
+    padding: 0.2rem 0.45rem;
+}
+
+.options-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
+.author-options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.author-option-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.6rem;
+    align-items: center;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+}
+
+.author-option-row.is-correct-key {
+    border-color: var(--success-bright);
+    background-color: var(--success-bg);
+}
+
+.author-opt-letter {
+    font-weight: 700;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+}
+
+.author-opt-input {
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 0.875rem;
+    color: var(--text-main);
+    width: 100%;
+    padding: 0.2rem 0.35rem;
+}
+
+.author-opt-input:focus {
+    outline: none;
+}
+
+.author-opt-input.is-invalid {
+    border-bottom: 2px solid var(--danger-bright);
+}
+
+.correct-key-label {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--success);
+    cursor: pointer;
+}
+
+.authoring-footer {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+@media (min-width: 768px) {
+    .filter-bar-grid {
+        grid-template-columns: 0.9fr 1.6fr auto;
+    }
+
+    .notes-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .quiz-actions-row {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .teacher-action-bar {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .inventory-table thead {
+        display: table-header-group;
+    }
+
+    .inventory-table tr {
+        display: table-row;
+        border: none;
+        border-bottom: 1px solid var(--border-color);
+        padding: 0;
+        margin: 0;
+    }
+
+    .inventory-table th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 0.65rem 0.75rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .inventory-table td {
+        display: table-cell;
+        padding: 0.85rem 0.75rem;
+    }
+
+    .inventory-table td::before {
+        content: none;
+    }
+
+    .author-option-row {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    .correct-key-label {
+        grid-column: auto;
+    }
+
+    .authoring-footer {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+}
+
+@media (min-width: 1024px) {
+    .quiz-workspace-grid {
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 2.25rem;
+    }
+}
