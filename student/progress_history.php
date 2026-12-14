@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Student');
+fimi_require_auth('Student');
 
 $page_title  = 'My Revision Progress Log | FiMi (FitMind)';
 $page_layout = 'student';
@@ -46,7 +46,6 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="portal-page-header">
             <span class="eyebrow">Personal Revision Record</span>
             <h1>My Revision Progress Log</h1>
-            <p>Laporan Kemajuan Ulang Kaji</p>
         </section>
 
         <!-- Student Profile & KPI Summary Card (UI-05) -->

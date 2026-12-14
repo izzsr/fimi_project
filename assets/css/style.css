@@ -1001,6 +1001,7 @@ textarea.form-control {
 
 
 /* Demo Quick Access Panel (login.php Week 10 Pitch) */
+/*
 .demo-access-box {
     margin-top: 1.35rem;
     padding: 0.95rem 1rem;
@@ -1008,6 +1009,7 @@ textarea.form-control {
     border: 1px dashed var(--primary-border);
     border-radius: var(--radius-md);
 }
+*/
 
 .demo-access-label {
     display: block;

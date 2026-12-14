@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Teacher');
+fimi_require_auth('Teacher');
 
 $page_title  = 'Student Cohort Log | Teacher Workstation';
 $page_layout = 'teacher';
@@ -28,7 +28,7 @@ $cohort_logs = [
     [
         'attempt_id' => '#095',
         'student_id' => 'ST0000002',
-        'name'       => 'Aiman Hakim bin Roslan',
+        'name'       => 'Muhammad Mukhriz bin Hasanul Isyraf',
         'subject'    => 'Cambridge Commerce',
         'score_num'  => 40.0,
         'date'       => '2026-10-21',
@@ -36,7 +36,7 @@ $cohort_logs = [
     [
         'attempt_id' => '#091',
         'student_id' => 'ST0000003',
-        'name'       => 'Nurul Izzah binti Zulkifli',
+        'name'       => 'Fariz Zafran bin Mohd Fadzil',
         'subject'    => 'Cambridge Business',
         'score_num'  => 45.0,
         'date'       => '2026-10-20',
