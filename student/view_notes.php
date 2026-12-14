@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Student'); // Uncomment once live RBAC enforcement is enabled
+fimi_require_auth('Student'); // Uncomment once live RBAC enforcement is enabled
 
 $page_title  = 'Modular Revision Notes Directory | FiMi (FitMind)';
 $page_layout = 'student';

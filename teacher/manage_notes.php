@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Teacher');
+fimi_require_auth('Teacher');
 
 $page_title  = 'Manage Revision Notes | Teacher Workstation';
 $page_layout = 'teacher';

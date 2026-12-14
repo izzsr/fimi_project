@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Teacher');
+fimi_require_auth('Teacher');
 
 $page_title  = 'Teacher Workstation | FiMi (FitMind)';
 $page_layout = 'teacher';
@@ -81,7 +81,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </tr>
                         <tr>
                             <td data-label="Attempt ID"><strong>#095</strong></td>
-                            <td data-label="Student Name">Aiman Hakim bin Roslan</td>
+                            <td data-label="Student Name">Muhammad Mukhriz bin Hasanul Isyraf</td>
                             <td data-label="Subject Track">Cambridge Commerce</td>
                             <td data-label="Score (%)"><span class="badge-pill badge-pill--danger">40.0%</span></td>
                             <td data-label="Status"><span class="text-danger font-semibold">NEEDS SUPPORT (&lt;50%)</span></td>

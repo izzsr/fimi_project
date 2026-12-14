@@ -234,8 +234,7 @@ require_once __DIR__ . '/includes/header.php';
                                 placeholder="Your full name"
                                 maxlength="100"
                                 value="<?php echo htmlspecialchars($old_sender_name, ENT_QUOTES, 'UTF-8'); ?>"
-                                required
-                            >
+                                required>
                         </div>
                         <div class="form-group">
                             <label for="sender_email" class="form-label">Email Address</label>
@@ -247,8 +246,7 @@ require_once __DIR__ . '/includes/header.php';
                                 placeholder="you@school.edu"
                                 maxlength="100"
                                 value="<?php echo htmlspecialchars($old_sender_email, ENT_QUOTES, 'UTF-8'); ?>"
-                                required
-                            >
+                                required>
                         </div>
                     </div>
 
@@ -259,8 +257,7 @@ require_once __DIR__ . '/includes/header.php';
                             name="message"
                             class="form-control"
                             placeholder="How can we help?"
-                            required
-                        ><?php echo htmlspecialchars($old_message, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                            required><?php echo htmlspecialchars($old_message, ENT_QUOTES, 'UTF-8'); ?></textarea>
                     </div>
 
                     <button type="submit" name="submit_inquiry" value="1" class="btn btn-primary btn-lg">

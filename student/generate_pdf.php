@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../libs/fpdf/fpdf.php';
+fimi_require_auth('Student');
 
 $student_name = $_SESSION['full_name'] ?? 'Lingeshevaran A/L Vejanthern';
 

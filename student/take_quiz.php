@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
-// fimi_require_auth('Student');
+fimi_require_auth('Student');
 
 $page_title  = 'Interactive Assessment Arena | FiMi (FitMind)';
 $page_layout = 'student';
