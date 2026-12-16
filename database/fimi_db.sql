@@ -1,8 +1,14 @@
-CREATE DATABASE IF NOT EXISTS fimi_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- FiMi (FitMind) Normalized 3NF Relational Database Schema
+-- Target: MySQL 8.0+ / MariaDB 10.4+ (InnoDB, utf8mb4)
+
+CREATE DATABASE IF NOT EXISTS fimi_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
 USE fimi_db;
 
 -- 1. USER (SRS D1)
-CREATE TABLE user (
+CREATE TABLE IF NOT EXISTS user (
     user_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(100) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
@@ -15,7 +21,7 @@ CREATE TABLE user (
 ) ENGINE=InnoDB;
 
 -- 2. SUBJECT (SRS D2)
-CREATE TABLE subject (
+CREATE TABLE IF NOT EXISTS subject (
     subject_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     subject_name VARCHAR(100) NOT NULL,
     curriculum_level VARCHAR(50) NOT NULL DEFAULT 'Year 9',
@@ -26,7 +32,7 @@ CREATE TABLE subject (
 ) ENGINE=InnoDB;
 
 -- 3. REVISION_NOTE (SRS D3)
-CREATE TABLE revision_note (
+CREATE TABLE IF NOT EXISTS revision_note (
     note_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     subject_id INT UNSIGNED NOT NULL,
     user_id INT UNSIGNED NOT NULL,
@@ -44,7 +50,7 @@ CREATE TABLE revision_note (
 ) ENGINE=InnoDB;
 
 -- 4. QUIZ_QUESTION (SRS D4)
-CREATE TABLE quiz_question (
+CREATE TABLE IF NOT EXISTS quiz_question (
     question_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     subject_id INT UNSIGNED NOT NULL,
     question_text TEXT NOT NULL,
@@ -64,7 +70,7 @@ CREATE TABLE quiz_question (
 ) ENGINE=InnoDB;
 
 -- 5. QUIZ_ATTEMPT (SRS D5)
-CREATE TABLE quiz_attempt (
+CREATE TABLE IF NOT EXISTS quiz_attempt (
     attempt_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NOT NULL,
     subject_id INT UNSIGNED NOT NULL,
@@ -84,7 +90,7 @@ CREATE TABLE quiz_attempt (
 ) ENGINE=InnoDB;
 
 -- 6. INQUIRY (SRS D6 - FR-14 Support & Feedback)
-CREATE TABLE inquiry (
+CREATE TABLE IF NOT EXISTS inquiry (
     inquiry_id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NULL,
     sender_name VARCHAR(100) NOT NULL,
@@ -97,7 +103,7 @@ CREATE TABLE inquiry (
 ) ENGINE=InnoDB;
 
 -- 7. AUDIT_LOG (CLO 3 Activity Audit Trail - Immutable Security Log)
-CREATE TABLE audit_log (
+CREATE TABLE IF NOT EXISTS audit_log (
     log_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NULL,
     action_type VARCHAR(60) NOT NULL,
