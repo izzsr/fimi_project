@@ -28,7 +28,7 @@
             }
         });
 
-        /* 2. Account Registration Form (register.php - UI-02) */
+        /* 2. Account Registration Form (register.php) */
         const $registerForm = $('#registerForm');
         if ($registerForm.length) {
             const $fullName = $('#full_name');
@@ -84,7 +84,7 @@
             });
         }
 
-        /* 3. Account Login Form (login.php - UI-02) */
+        /* 3. Account Login Form (login.php) */
         const $loginForm = $('#loginForm');
         if ($loginForm.length) {
             const $loginEmail = $('#login_email');
@@ -117,7 +117,7 @@
             });
         }
 
-        /* 4. Public Contact & Inquiry Form (index.php & about.php - UI-01) */
+        /* 4. Public Contact & Inquiry Form (index.php & about.php) */
         const $inquiryForm = $('#inquiryForm');
         if ($inquiryForm.length) {
             const $senderName = $('#sender_name');
@@ -160,40 +160,8 @@
             });
         }
 
-        /* 5. Student Revision Notes Filter & Reader (student/view_notes.php - UI-03) */
+        /* 5. Student Revision Notes Full-Text Reader (student/view_notes.php) */
         if ($('#notesDirectoryGrid').length) {
-            function filterNotes() {
-                const subj = $('#filterSubject').val();
-                const kw = ($('#filterKeyword').val() || '').trim().toLowerCase();
-                let visibleCount = 0;
-
-                $('.note-card').each(function () {
-                    const $card = $(this);
-                    const cardSubj = $card.data('subject');
-                    const cardText = String($card.data('search') || '');
-                    const matchSubj = (subj === 'all' || cardSubj === subj);
-                    const matchKw = (kw === '' || cardText.indexOf(kw) !== -1);
-
-                    if (matchSubj && matchKw) {
-                        $card.removeClass('is-hidden');
-                        visibleCount += 1;
-                    } else {
-                        $card.addClass('is-hidden');
-                    }
-                });
-
-                $('#notesCountLabel').text(visibleCount + (visibleCount === 1 ? ' modular note' : ' modular notes'));
-                $('#notesFilterStatus').text(
-                    (subj === 'all' ? 'All subjects' : $('#filterSubject option:selected').text()) +
-                    (kw !== '' ? ' · Keyword: "' + kw + '"' : ' · No keyword filter')
-                );
-                $('#noNotesAlert').toggleClass('is-hidden', visibleCount > 0);
-            }
-
-            $('#applyNotesFilter').on('click', filterNotes);
-            $('#filterSubject').on('change', filterNotes);
-            $('#filterKeyword').on('input', filterNotes);
-
             $(document).on('click', '.toggle-note-btn', function () {
                 const $card = $(this).closest('.note-card');
                 const $fullBody = $card.find('.note-full-body');
@@ -204,25 +172,22 @@
             });
         }
 
-        /* 6. Interactive Quiz Validation & Clear Selection (student/take_quiz.php - UI-04) */
+        /* 6. Interactive Quiz Validation & Clear Selection (student/take_quiz.php) */
         const $quizForm = $('#quizForm');
         if ($quizForm.length) {
             const $quizAlert = $('#quizValidationAlert');
             const $quizAlertText = $('#quizValidationText');
 
-            // Remove error highlight as soon as student picks an option
             $quizForm.on('change', 'input[type="radio"]', function () {
                 $(this).closest('.quiz-question-card').removeClass('is-invalid');
             });
 
-            // Clear all radio selections
             $('#clearQuizBtn').on('click', function () {
                 $quizForm.find('input[type="radio"]').prop('checked', false);
                 $quizForm.find('.quiz-question-card').removeClass('is-invalid');
                 clearError($quizAlert, $quizAlertText);
             });
 
-            // Alert & block submit if any question is unanswered
             $quizForm.on('submit', function (e) {
                 const unansweredNums = [];
 
@@ -278,13 +243,12 @@
             });
         }
 
-        /* 8. Teacher Question Authoring Validation & Correct-Key Highlight (teacher/manage_questions.php - UI-06) */
+        /* 8. Teacher Question Authoring Validation & Correct-Key Highlight (teacher/manage_questions.php) */
         const $questionForm = $('#questionForm');
         if ($questionForm.length) {
             const $qErrBox = $('#questionErrorBox');
             const $qErrText = $('#questionErrorText');
 
-            // Highlight selected correct option row green (Figma UI-06)
             $questionForm.on('change', 'input[name="correct_option"]', function () {
                 $('.author-option-row').removeClass('is-correct-key');
                 $(this).closest('.author-option-row').addClass('is-correct-key');
@@ -321,5 +285,13 @@
                 clearError($qErrBox, $qErrText);
             });
         }
+
+        /* 9. Confirmation Prompt for Soft-Archive Forms */
+        $(document).on('submit', '.confirm-archive-form', function (e) {
+            const msg = $(this).data('confirm-msg') || 'Are you sure you want to archive this item?';
+            if (!window.confirm(msg)) {
+                e.preventDefault();
+            }
+        });
     });
 })(jQuery);
