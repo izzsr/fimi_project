@@ -1,6 +1,7 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.cookie_httponly', '1');
+    ini_set('session.use_strict_mode', '1');
     session_start();
 }
 
@@ -12,9 +13,10 @@ $page_title  = $page_title ?? 'FiMi (FitMind) | Cambridge Year 9 Business & Comm
 $page_layout = $page_layout ?? 'public'; // 'public' | 'auth' | 'student' | 'teacher'
 $active_nav  = $active_nav ?? '';
 
-$is_logged_in = !empty($_SESSION['user_id']);
+$is_logged_in = !empty($_SESSION['user_id']) && !empty($_SESSION['role']);
 $user_role    = $_SESSION['role'] ?? '';
 $user_name    = $_SESSION['full_name'] ?? '';
+$safe_base    = htmlspecialchars($base_path, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -22,14 +24,14 @@ $user_name    = $_SESSION['full_name'] ?? '';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($page_title, ENT_QUOTES, 'UTF-8'); ?></title>
-    <link rel="stylesheet" href="<?php echo htmlspecialchars($base_path . 'assets/css/style.css', ENT_QUOTES, 'UTF-8'); ?>">
+    <link rel="stylesheet" href="<?php echo $safe_base; ?>assets/css/style.css">
 </head>
 <body>
 <header class="site-header">
     <div class="container">
         <?php if ($page_layout === 'auth'): ?>
             <nav class="navbar navbar-auth" aria-label="Authentication navigation">
-                <a href="<?php echo $base_path; ?>index.php" class="brand-link">
+                <a href="<?php echo $safe_base; ?>index.php" class="brand-link">
                     <span class="brand-icon" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
@@ -43,7 +45,7 @@ $user_name    = $_SESSION['full_name'] ?? '';
                 </a>
 
                 <div class="nav-back-wrap">
-                    <a href="<?php echo $base_path; ?>index.php" class="nav-back-link">
+                    <a href="<?php echo $safe_base; ?>index.php" class="nav-back-link">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="19" y1="12" x2="5" y2="12"></line>
                             <polyline points="12 19 5 12 12 5"></polyline>
@@ -55,7 +57,7 @@ $user_name    = $_SESSION['full_name'] ?? '';
 
         <?php elseif ($page_layout === 'student'): ?>
             <nav class="navbar" aria-label="Student portal navigation">
-                <a href="<?php echo $base_path; ?>student/dashboard.php" class="brand-link">
+                <a href="<?php echo $safe_base; ?>student/dashboard.php" class="brand-link">
                     <span class="brand-icon" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
@@ -70,20 +72,20 @@ $user_name    = $_SESSION['full_name'] ?? '';
                 </a>
 
                 <ul class="nav-links">
-                    <li><a href="<?php echo $base_path; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>">Dashboard</a></li>
-                    <li><a href="<?php echo $base_path; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>">Notes</a></li>
-                    <li><a href="<?php echo $base_path; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>">Quizzes</a></li>
-                    <li><a href="<?php echo $base_path; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>">Results</a></li>
+                    <li><a href="<?php echo $safe_base; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>">Dashboard</a></li>
+                    <li><a href="<?php echo $safe_base; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>">Notes</a></li>
+                    <li><a href="<?php echo $safe_base; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>">Quizzes</a></li>
+                    <li><a href="<?php echo $safe_base; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>">Results</a></li>
                 </ul>
 
                 <div class="nav-actions">
-                    <a href="<?php echo $base_path; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
+                    <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
                 </div>
             </nav>
 
         <?php elseif ($page_layout === 'teacher'): ?>
             <nav class="navbar" aria-label="Teacher workstation navigation">
-                <a href="<?php echo $base_path; ?>teacher/dashboard.php" class="brand-link">
+                <a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="brand-link">
                     <span class="brand-icon" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
@@ -102,14 +104,14 @@ $user_name    = $_SESSION['full_name'] ?? '';
                         <?php if ($user_name !== ''): ?>
                             <span><?php echo htmlspecialchars($user_name, ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
-                        <a href="<?php echo $base_path; ?>logout.php" class="btn btn-outline">Logout</a>
+                        <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline">Logout</a>
                     </div>
                 </div>
             </nav>
 
         <?php else: ?>
             <nav class="navbar" aria-label="Primary navigation">
-                <a href="<?php echo $base_path; ?>index.php" class="brand-link">
+                <a href="<?php echo $safe_base; ?>index.php" class="brand-link">
                     <span class="brand-icon" aria-hidden="true">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
@@ -123,19 +125,19 @@ $user_name    = $_SESSION['full_name'] ?? '';
                 </a>
 
                 <ul class="nav-links">
-                    <li><a href="<?php echo $base_path; ?>index.php" class="<?php echo $active_nav === 'home' ? 'active' : ''; ?>">Home</a></li>
-                    <li><a href="<?php echo $base_path; ?>about.php" class="<?php echo $active_nav === 'about' ? 'active' : ''; ?>">About Us</a></li>
-                    <li><a href="<?php echo $base_path; ?>index.php#curriculum" class="<?php echo $active_nav === 'curriculum' ? 'active' : ''; ?>">Curriculum</a></li>
+                    <li><a href="<?php echo $safe_base; ?>index.php" class="<?php echo $active_nav === 'home' ? 'active' : ''; ?>">Home</a></li>
+                    <li><a href="<?php echo $safe_base; ?>about.php" class="<?php echo $active_nav === 'about' ? 'active' : ''; ?>">About Us</a></li>
+                    <li><a href="<?php echo $safe_base; ?>index.php#curriculum" class="<?php echo $active_nav === 'curriculum' ? 'active' : ''; ?>">Curriculum</a></li>
                 </ul>
 
                 <div class="nav-actions">
                     <?php if ($is_logged_in): ?>
                         <?php $dash = ($user_role === 'Teacher') ? 'teacher/dashboard.php' : 'student/dashboard.php'; ?>
-                        <a href="<?php echo $base_path . $dash; ?>" class="btn btn-primary btn-pill">Dashboard</a>
-                        <a href="<?php echo $base_path; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
+                        <a href="<?php echo $safe_base . $dash; ?>" class="btn btn-primary btn-pill">Dashboard</a>
+                        <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
                     <?php else: ?>
-                        <a href="<?php echo $base_path; ?>login.php" class="btn btn-outline btn-pill">Login</a>
-                        <a href="<?php echo $base_path; ?>register.php" class="btn btn-primary btn-pill">Register</a>
+                        <a href="<?php echo $safe_base; ?>login.php" class="btn btn-outline btn-pill">Login</a>
+                        <a href="<?php echo $safe_base; ?>register.php" class="btn btn-primary btn-pill">Register</a>
                     <?php endif; ?>
                 </div>
             </nav>

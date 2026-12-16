@@ -1,34 +1,39 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.cookie_httponly', '1');
-    session_start();
-}
+require_once __DIR__ . '/includes/auth_guard.php';
 
-// Redirect already authenticated users to their portal
-if (!empty($_SESSION['user_id'])) {
-    $dest = (($_SESSION['role'] ?? '') === 'Teacher') ? 'teacher/dashboard.php' : 'student/dashboard.php';
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+
+if (fimi_is_logged_in()) {
+    $dest = (fimi_current_role() === 'Teacher') ? 'teacher/dashboard.php' : 'student/dashboard.php';
     header('Location: ' . $dest);
     exit;
+}
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 $page_title  = 'Account Registration | FiMi (FitMind)';
 $page_layout = 'auth';
 
-$error_msg   = '';
-$success_msg = '';
-$full_name   = '';
-$email       = '';
-$role        = 'Student';
+$error_msg = '';
+$full_name = '';
+$email     = '';
+$role      = 'Student';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $submitted_csrf   = $_POST['csrf_token'] ?? '';
     $full_name        = trim($_POST['full_name'] ?? '');
     $email            = trim($_POST['email'] ?? '');
     $role             = $_POST['role'] ?? 'Student';
     $password         = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
-    if ($full_name === '' || mb_strlen($full_name) > 100) {
-        $error_msg = '[!] Please enter your full name (max 100 characters).';
+    if (!hash_equals($_SESSION['csrf_token'], $submitted_csrf)) {
+        $error_msg = '[!] Invalid security token. Please refresh the page and try again.';
+    } elseif ($full_name === '' || mb_strlen($full_name) < 2 || mb_strlen($full_name) > 100) {
+        $error_msg = '[!] Please enter your full name (2 to 100 characters).';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 100) {
         $error_msg = '[!] Please enter a valid email address.';
     } elseif (!in_array($role, ['Student', 'Teacher'], true)) {
@@ -37,18 +42,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error_msg = '[!] Password must be >= 8 characters and match confirmation.';
     } else {
         $db_config = __DIR__ . '/config/database.php';
-        if (file_exists($db_config)) {
+
+        if (!file_exists($db_config)) {
+            $error_msg = '[!] Database configuration (config/database.php) is missing.';
+        } else {
             require_once $db_config;
+            $db_handle     = $pdo ?? ($conn ?? null);
             $password_hash = password_hash($password, PASSWORD_BCRYPT);
+            $ip_address    = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
 
             try {
-                if (isset($pdo) && $pdo instanceof PDO) {
-                    $check = $pdo->prepare('SELECT user_id FROM user WHERE email = :email LIMIT 1');
+                if ($db_handle instanceof PDO) {
+                    $check = $db_handle->prepare('SELECT user_id FROM user WHERE email = :email LIMIT 1');
                     $check->execute([':email' => $email]);
+
                     if ($check->fetch()) {
                         $error_msg = '[!] An account with this email address already exists.';
                     } else {
-                        $ins = $pdo->prepare(
+                        $ins = $db_handle->prepare(
                             'INSERT INTO user (full_name, email, password_hash, role, is_active)
                              VALUES (:name, :email, :hash, :role, 1)'
                         );
@@ -58,31 +69,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ':hash'  => $password_hash,
                             ':role'  => $role,
                         ]);
-                        $success_msg = 'Account created successfully! You may now log in.';
-                        $full_name = $email = '';
-                        $role = 'Student';
+
+                        $new_uid = (int) $db_handle->lastInsertId();
+                        $log     = $db_handle->prepare(
+                            'INSERT INTO audit_log (user_id, action_type, target_entity, ip_address)
+                             VALUES (:uid, :action, :target, :ip)'
+                        );
+                        $log->execute([
+                            ':uid'    => $new_uid,
+                            ':action' => 'USER_REGISTER',
+                            ':target' => 'user:' . $new_uid,
+                            ':ip'     => $ip_address,
+                        ]);
+
+                        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                        header('Location: login.php?registered=1');
+                        exit;
                     }
-                } elseif (isset($conn) && $conn instanceof mysqli) {
-                    $check = $conn->prepare('SELECT user_id FROM user WHERE email = ? LIMIT 1');
+                } elseif ($db_handle instanceof mysqli) {
+                    $check = $db_handle->prepare('SELECT user_id FROM user WHERE email = ? LIMIT 1');
                     $check->bind_param('s', $email);
                     $check->execute();
                     $check->store_result();
+
                     if ($check->num_rows > 0) {
                         $error_msg = '[!] An account with this email address already exists.';
                         $check->close();
                     } else {
                         $check->close();
-                        $ins = $conn->prepare(
+                        $ins = $db_handle->prepare(
                             'INSERT INTO user (full_name, email, password_hash, role, is_active)
                              VALUES (?, ?, ?, ?, 1)'
                         );
                         $ins->bind_param('ssss', $full_name, $email, $password_hash, $role);
                         $ins->execute();
+                        $new_uid = (int) $db_handle->insert_id;
                         $ins->close();
-                        $success_msg = 'Account created successfully! You may now log in.';
-                        $full_name = $email = '';
-                        $role = 'Student';
+
+                        $action = 'USER_REGISTER';
+                        $target = 'user:' . $new_uid;
+                        $log    = $db_handle->prepare(
+                            'INSERT INTO audit_log (user_id, action_type, target_entity, ip_address) VALUES (?, ?, ?, ?)'
+                        );
+                        $log->bind_param('isss', $new_uid, $action, $target, $ip_address);
+                        $log->execute();
+                        $log->close();
+
+                        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                        header('Location: login.php?registered=1');
+                        exit;
                     }
+                } else {
+                    $error_msg = '[!] Database connection handle is unavailable.';
                 }
             } catch (Throwable $e) {
                 $error_msg = '[!] Registration could not be completed. Please try again.';
@@ -110,13 +148,9 @@ require_once __DIR__ . '/includes/header.php';
             <div class="auth-title-bar" aria-hidden="true"></div>
             <p class="auth-subtitle">Your next chapter of learning starts here.</p>
 
-            <?php if ($success_msg !== ''): ?>
-                <div class="alert alert-success" role="status">
-                    <span><?php echo htmlspecialchars($success_msg, ENT_QUOTES, 'UTF-8'); ?> <a href="login.php" style="font-weight:700; text-decoration:underline;">Login Here</a></span>
-                </div>
-            <?php endif; ?>
-
             <form id="registerForm" action="register.php" method="POST" novalidate>
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+
                 <div class="form-group">
                     <label for="full_name" class="form-label">Full Name</label>
                     <input
@@ -126,6 +160,7 @@ require_once __DIR__ . '/includes/header.php';
                         class="form-control"
                         placeholder="e.g. Lingeshevaran A/L Vejanthern"
                         maxlength="100"
+                        autocomplete="name"
                         value="<?php echo htmlspecialchars($full_name, ENT_QUOTES, 'UTF-8'); ?>"
                         required
                     >
@@ -140,6 +175,7 @@ require_once __DIR__ . '/includes/header.php';
                         class="form-control"
                         placeholder="student@internationalsch.edu"
                         maxlength="100"
+                        autocomplete="email"
                         value="<?php echo htmlspecialchars($email, ENT_QUOTES, 'UTF-8'); ?>"
                         required
                     >
@@ -175,6 +211,7 @@ require_once __DIR__ . '/includes/header.php';
                             class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
                             placeholder="Minimum 8 characters"
                             minlength="8"
+                            autocomplete="new-password"
                             required
                         >
                         <button type="button" class="toggle-password" data-target="#password" aria-label="Toggle password visibility">
@@ -196,6 +233,7 @@ require_once __DIR__ . '/includes/header.php';
                         class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
                         placeholder="Re-enter password"
                         minlength="8"
+                        autocomplete="new-password"
                         required
                     >
                 </div>
