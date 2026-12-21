@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 100 || $password === '') {
         $error_msg = '[!] Please enter a valid email address and your password.';
     } elseif (!$db_handle) {
-        $error_msg = '[!] Database service is currently unavailable. Please try again later.';
+        $error_msg = '[!] ' . ($db_error ?? ' Database service is currently unavailable. Please try again later.');
     } else {
         try {
             $user_row = null;
