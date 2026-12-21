@@ -120,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         exit;
                     }
                 } else {
-                    $error_msg = '[!] Database connection handle is unavailable.';
+                    $error_msg = '[!]' . ($db_error ?? 'Database connection handle is unavailable.');
                 }
             } catch (Throwable $e) {
                 $error_msg = '[!] Registration could not be completed. Please try again.';
@@ -162,8 +162,7 @@ require_once __DIR__ . '/includes/header.php';
                         maxlength="100"
                         autocomplete="name"
                         value="<?php echo htmlspecialchars($full_name, ENT_QUOTES, 'UTF-8'); ?>"
-                        required
-                    >
+                        required>
                 </div>
 
                 <div class="form-group">
@@ -177,8 +176,7 @@ require_once __DIR__ . '/includes/header.php';
                         maxlength="100"
                         autocomplete="email"
                         value="<?php echo htmlspecialchars($email, ENT_QUOTES, 'UTF-8'); ?>"
-                        required
-                    >
+                        required>
                 </div>
 
                 <div class="form-group">
@@ -212,8 +210,7 @@ require_once __DIR__ . '/includes/header.php';
                             placeholder="Minimum 8 characters"
                             minlength="8"
                             autocomplete="new-password"
-                            required
-                        >
+                            required>
                         <button type="button" class="toggle-password" data-target="#password" aria-label="Toggle password visibility">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
@@ -234,8 +231,7 @@ require_once __DIR__ . '/includes/header.php';
                         placeholder="Re-enter password"
                         minlength="8"
                         autocomplete="new-password"
-                        required
-                    >
+                        required>
                 </div>
 
                 <div id="registerErrorBox" class="alert alert-danger <?php echo $error_msg === '' ? 'is-hidden' : ''; ?>" role="alert">
