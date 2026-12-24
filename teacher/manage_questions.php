@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
@@ -10,18 +11,13 @@ $page_layout = 'teacher';
 $csrf_token = fimi_csrf_token();
 $teacher_id = fimi_current_user_id();
 
-$flash_success = '';
-$flash_error   = '';
-
-if (isset($_GET['status'])) {
-    if ($_GET['status'] === 'created') {
-        $flash_success = 'Multiple-choice question published to the active pool.';
-    } elseif ($_GET['status'] === 'updated') {
-        $flash_success = 'Question updated successfully.';
-    } elseif ($_GET['status'] === 'archived') {
-        $flash_success = 'Question archived from future quizzes without breaking historical logs.';
-    }
-}
+$flash_success = match ($_GET['status'] ?? '') {
+    'created'  => 'Multiple-choice question published to the active pool.',
+    'updated'  => 'Question updated successfully.',
+    'archived' => 'Question archived from future quizzes without breaking historical logs.',
+    default    => '',
+};
+$flash_error = '';
 
 $subjects         = [];
 $questions_list   = [];
@@ -29,10 +25,9 @@ $editing_question = null;
 
 if ($pdo instanceof PDO) {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $submitted_csrf = $_POST['csrf_token'] ?? '';
-        $action         = $_POST['action'] ?? '';
+        $action = $_POST['action'] ?? '';
 
-        if (!fimi_verify_csrf($submitted_csrf)) {
+        if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
             $flash_error = 'Invalid security token. Please refresh and try again.';
         } else {
             try {
@@ -124,8 +119,7 @@ if ($pdo instanceof PDO) {
     }
 
     try {
-        $subj_stmt = $pdo->query('SELECT subject_id, subject_name, curriculum_level FROM subject WHERE is_active = 1 ORDER BY subject_id ASC');
-        $subjects  = $subj_stmt ? $subj_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $subjects = fimi_get_active_subjects($pdo, false);
 
         $inv_stmt = $pdo->query(
             'SELECT qq.question_id, qq.question_text, qq.correct_option, s.subject_name
@@ -153,6 +147,8 @@ if ($pdo instanceof PDO) {
         error_log('[FiMi Load Questions Error] ' . $e->getMessage());
         $flash_error = 'Unable to load question bank inventory.';
     }
+} else {
+    $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
 $form_subject_id    = $editing_question ? (int) $editing_question['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
@@ -178,18 +174,13 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <?php if ($flash_success !== ''): ?>
-            <div class="alert alert-success" role="status">
-                <span><?php echo htmlspecialchars($flash_success, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-success" role="status"><span><?php echo e($flash_success); ?></span></div>
         <?php endif; ?>
 
         <?php if ($flash_error !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($flash_error, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($flash_error); ?></span></div>
         <?php endif; ?>
 
-        <!-- Question Bank Inventory Table -->
         <section class="inventory-card" aria-label="Question bank inventory">
             <div class="inventory-card-head">
                 <h2>Curriculum Question Bank Inventory (Cambridge Business &amp; Commerce)</h2>
@@ -218,14 +209,14 @@ require_once __DIR__ . '/../includes/header.php';
                                     : $row['question_text'];
                                 ?>
                                 <tr>
-                                    <td data-label="Question ID"><strong><?php echo htmlspecialchars($q_code, ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Subject"><?php echo htmlspecialchars($row['subject_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Question Summary"><?php echo htmlspecialchars($summary, ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Correct Option"><span class="text-success font-semibold">Option <?php echo htmlspecialchars($row['correct_option'], ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                    <td data-label="Question ID"><strong><?php echo e($q_code); ?></strong></td>
+                                    <td data-label="Subject"><?php echo e($row['subject_name']); ?></td>
+                                    <td data-label="Question Summary"><?php echo e($summary); ?></td>
+                                    <td data-label="Correct Option"><span class="text-success font-semibold">Option <?php echo e($row['correct_option']); ?></span></td>
                                     <td data-label="Actions" class="table-actions">
                                         <a href="manage_questions.php?edit_id=<?php echo $qid; ?>#questionAuthoringCard" class="action-edit">Edit</a>
-                                        <form action="manage_questions.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive question <?php echo htmlspecialchars($q_code, ENT_QUOTES, 'UTF-8'); ?>? It will be retired from new quizzes while keeping historical logs intact." style="display:inline;">
-                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <form action="manage_questions.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive question <?php echo e($q_code); ?>? It will be retired from new quizzes while keeping historical logs intact." style="display:inline;">
+                                            <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                                             <input type="hidden" name="action" value="archive">
                                             <input type="hidden" name="question_id" value="<?php echo $qid; ?>">
                                             <button type="submit" class="action-delete" style="background:none; border:none; padding:0; font:inherit; cursor:pointer;">Archive</button>
@@ -243,14 +234,13 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </section>
 
-        <!-- Question Authoring / Editing Card -->
         <section class="authoring-card" id="questionAuthoringCard">
             <div class="authoring-card-head">
                 <div>
                     <span class="eyebrow">Question Authoring</span>
                     <h2>
                         <?php echo $editing_question
-                            ? 'Edit Multiple-Choice Question (' . htmlspecialchars(fimi_format_code('Q', (int) $editing_question['question_id']), ENT_QUOTES, 'UTF-8') . ')'
+                            ? 'Edit Multiple-Choice Question (' . e(fimi_format_code('Q', (int) $editing_question['question_id'])) . ')'
                             : 'Author New Multiple-Choice Question'; ?>
                     </h2>
                 </div>
@@ -262,7 +252,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <form id="questionForm" action="manage_questions.php" method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                 <input type="hidden" name="action" value="<?php echo $editing_question ? 'update' : 'create'; ?>">
                 <?php if ($editing_question): ?>
                     <input type="hidden" name="question_id" value="<?php echo (int) $editing_question['question_id']; ?>">
@@ -272,10 +262,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <label for="q_subject" class="form-label">Subject</label>
                     <select id="q_subject" name="subject_id" class="form-control" required>
                         <?php foreach ($subjects as $sub): ?>
-                            <option
-                                value="<?php echo (int) $sub['subject_id']; ?>"
-                                <?php echo $form_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($sub['subject_name'] . ' (' . $sub['curriculum_level'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                            <option value="<?php echo (int) $sub['subject_id']; ?>" <?php echo $form_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
+                                <?php echo e($sub['subject_name'] . ' (' . ($sub['curriculum_level'] ?? 'Year 9') . ')'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -283,13 +271,8 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="form-group">
                     <label for="question_text" class="form-label">Question Text</label>
-                    <textarea
-                        id="question_text"
-                        name="question_text"
-                        class="form-control"
-                        rows="3"
-                        placeholder="Enter the Cambridge Year 9 multiple-choice question..."
-                        required><?php echo htmlspecialchars($form_question_text, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <textarea id="question_text" name="question_text" class="form-control" rows="3"
+                        placeholder="Enter the Cambridge Year 9 multiple-choice question..." required><?php echo e($form_question_text); ?></textarea>
                 </div>
 
                 <div class="form-group">
@@ -301,23 +284,12 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="author-options-list">
                         <?php foreach ($form_options as $key => $val): ?>
                             <div class="author-option-row <?php echo $form_correct === $key ? 'is-correct-key' : ''; ?>">
-                                <span class="author-opt-letter"><?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?></span>
-                                <input
-                                    type="text"
-                                    id="option_<?php echo strtolower($key); ?>"
-                                    name="option_<?php echo strtolower($key); ?>"
-                                    class="author-opt-input"
-                                    placeholder="Enter option <?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>..."
-                                    value="<?php echo htmlspecialchars($val, ENT_QUOTES, 'UTF-8'); ?>"
-                                    maxlength="255"
-                                    aria-label="Option <?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>"
-                                    required>
+                                <span class="author-opt-letter"><?php echo e($key); ?></span>
+                                <input type="text" id="option_<?php echo strtolower($key); ?>" name="option_<?php echo strtolower($key); ?>"
+                                    class="author-opt-input" placeholder="Enter option <?php echo e($key); ?>..."
+                                    value="<?php echo e($val); ?>" maxlength="255" aria-label="Option <?php echo e($key); ?>" required>
                                 <label class="correct-key-label">
-                                    <input
-                                        type="radio"
-                                        name="correct_option"
-                                        value="<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>"
-                                        <?php echo $form_correct === $key ? 'checked' : ''; ?>>
+                                    <input type="radio" name="correct_option" value="<?php echo e($key); ?>" <?php echo $form_correct === $key ? 'checked' : ''; ?>>
                                     <span>Set as Correct Key</span>
                                 </label>
                             </div>
@@ -327,13 +299,8 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="form-group">
                     <label for="explanation" class="form-label">Explanatory Rationale (Shown upon student submission)</label>
-                    <textarea
-                        id="explanation"
-                        name="explanation"
-                        class="form-control"
-                        rows="3"
-                        placeholder="Provide the pedagogical explanation shown after submission..."
-                        required><?php echo htmlspecialchars($form_explanation, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <textarea id="explanation" name="explanation" class="form-control" rows="3"
+                        placeholder="Provide the pedagogical explanation shown after submission..." required><?php echo e($form_explanation); ?></textarea>
                 </div>
 
                 <div class="authoring-footer">

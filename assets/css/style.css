@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FiMi (FitMind) - Master Stylesheet
+   FiMi (FitMind) - Complete Master Stylesheet
    Responsive Mobile-First Flexbox & CSS Grid (320px - 1920px)
    WCAG 2.1 AA Contrast Compliant | Zero External CDN Dependencies
    ========================================================================== */
@@ -56,7 +56,7 @@
     --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
     --shadow-lg: 0 14px 36px rgba(15, 23, 42, 0.08);
 
-    /* Typography Scale (>= 14px body per NFR-02) */
+    /* System Font Stack (>= 14px body per NFR-02) */
     --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
                  Helvetica, Arial, sans-serif;
 }
@@ -129,6 +129,31 @@ h1, h2, h3, h4 {
     padding-right: 1rem;
 }
 
+/* Utility Classes */
+.mb-0 {
+    margin-bottom: 0 !important;
+}
+
+.text-muted {
+    color: var(--text-muted);
+}
+
+.text-success {
+    color: var(--success);
+}
+
+.text-danger {
+    color: var(--danger);
+}
+
+.font-semibold {
+    font-weight: 600;
+}
+
+.is-hidden {
+    display: none !important;
+}
+
 /* ==========================================================================
    1. Header & Role-Isolated Navigation (UI-01 to UI-06)
    ========================================================================== */
@@ -199,7 +224,6 @@ h1, h2, h3, h4 {
     margin: 0 0.15rem;
 }
 
-/* Public & Portal Nav Links (Mobile wraps cleanly to 2nd row per Figma) */
 .nav-links {
     display: flex;
     align-items: center;
@@ -237,7 +261,6 @@ h1, h2, h3, h4 {
     order: 2;
 }
 
-/* Auth Header Variant (UI-02) */
 .navbar-auth .nav-back-wrap {
     order: 3;
     width: 100%;
@@ -369,6 +392,12 @@ h1, h2, h3, h4 {
     border-color: var(--warning-border);
 }
 
+.badge-pill--danger {
+    background-color: var(--danger-bg);
+    color: var(--danger);
+    border-color: var(--danger-border);
+}
+
 .eyebrow {
     display: inline-block;
     font-size: 0.75rem;
@@ -418,15 +447,10 @@ h1, h2, h3, h4 {
     color: var(--warning);
 }
 
-.is-hidden {
-    display: none !important;
-}
-
 /* ==========================================================================
-   4. Landing Page Sections (UI-01: index.php & about.php)
+   4. Landing Page & About Page Sections (UI-01: index.php & about.php)
    ========================================================================== */
 
-/* Hero Section */
 .hero-section {
     background-color: var(--bg-page);
     padding: 2.5rem 0 3.25rem;
@@ -458,7 +482,6 @@ h1, h2, h3, h4 {
     gap: 0.75rem;
 }
 
-/* Hero Right Preview Card */
 .hero-visual-frame {
     background-color: var(--bg-hero-tint);
     border-radius: var(--radius-xl);
@@ -521,7 +544,6 @@ h1, h2, h3, h4 {
     color: var(--success);
 }
 
-/* Features / SDG 4 Section */
 .features-section {
     background-color: var(--bg-surface);
     border-top: 1px solid var(--border-color);
@@ -553,7 +575,7 @@ h1, h2, h3, h4 {
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: 1.5rem;
-    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    transition: box-shadow 0.2s ease;
 }
 
 .feature-card:hover {
@@ -582,7 +604,42 @@ h1, h2, h3, h4 {
     color: var(--text-muted);
 }
 
-/* About & Contact Split Section */
+.curriculum-track-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+}
+
+.curriculum-track-id {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+}
+
+.curriculum-track-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.empty-state-box {
+    background-color: var(--bg-page);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 1.5rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
 .contact-section {
     background-color: var(--bg-page);
     padding: 3.25rem 0;
@@ -628,6 +685,82 @@ h1, h2, h3, h4 {
     font-size: 1.25rem;
     font-weight: 600;
     margin-bottom: 1.25rem;
+}
+
+.page-banner {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-color);
+    padding: 2.5rem 0;
+}
+
+.page-banner h1 {
+    font-size: 1.875rem;
+    margin: 0.5rem 0 0.85rem;
+}
+
+.page-banner p {
+    max-width: 66ch;
+    font-size: 1rem;
+}
+
+.stat-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.85rem;
+    margin-top: 1.5rem;
+    max-width: 780px;
+}
+
+.stat-strip-item {
+    background-color: var(--bg-page);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1rem;
+}
+
+.stat-strip-item strong {
+    display: block;
+    font-size: 1.4rem;
+    font-weight: 800;
+    color: var(--primary);
+    line-height: 1.2;
+}
+
+.stat-strip-item span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.team-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.team-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1.15rem 1.25rem;
+}
+
+.team-card h4 {
+    font-size: 0.9375rem;
+    margin-bottom: 0.25rem;
+}
+
+.team-role {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.team-id {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
 }
 
 /* ==========================================================================
@@ -688,13 +821,21 @@ textarea.form-control {
     resize: vertical;
 }
 
-/* Password Eye Wrapper */
 .input-icon-wrap {
     position: relative;
 }
 
 .input-icon-wrap .form-control {
     padding-right: 2.75rem;
+}
+
+.input-right-icon {
+    position: absolute;
+    right: 0.8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
 }
 
 .toggle-password {
@@ -715,7 +856,6 @@ textarea.form-control {
     background-color: var(--bg-subtle);
 }
 
-/* Account Registration Card (UI-02) */
 .auth-page-section {
     padding: 2.25rem 0 3rem;
     display: flex;
@@ -756,7 +896,6 @@ textarea.form-control {
     margin-bottom: 1.5rem;
 }
 
-/* Role Radio Selector Cards */
 .role-selector-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -834,208 +973,7 @@ textarea.form-control {
 }
 
 /* ==========================================================================
-   6. About Page Specific Components (about.php)
-   ========================================================================== */
-
-.page-banner {
-    background-color: var(--bg-surface);
-    border-bottom: 1px solid var(--border-color);
-    padding: 2.5rem 0;
-}
-
-.page-banner h1 {
-    font-size: 1.875rem;
-    margin: 0.5rem 0 0.85rem;
-}
-
-.page-banner p {
-    max-width: 66ch;
-    font-size: 1rem;
-}
-
-.team-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1rem;
-    margin-top: 1.5rem;
-}
-
-.team-card {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 1.15rem 1.25rem;
-}
-
-.team-card h4 {
-    font-size: 0.9375rem;
-    margin-bottom: 0.25rem;
-}
-
-.team-role {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--primary);
-}
-
-.team-id {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-top: 0.25rem;
-}
-
-/* ==========================================================================
-   7. Footers (Public Dark Footer & Portal Minimal Footer)
-   ========================================================================== */
-
-.site-footer-dark {
-    background-color: var(--bg-footer-dark);
-    color: #e2e8f0;
-    padding: 1.25rem 0;
-    text-align: center;
-    font-size: 0.8125rem;
-}
-
-.site-footer-portal {
-    background-color: var(--bg-page);
-    border-top: 1px solid var(--border-color);
-    padding: 1.15rem 0;
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-}
-
-.portal-footer-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-/* ==========================================================================
-   8. Responsive Breakpoints (md >= 768px, lg >= 1024px)
-   ========================================================================== */
-
-@media (min-width: 768px) {
-    .container {
-        padding-left: 1.75rem;
-        padding-right: 1.75rem;
-    }
-
-    .nav-links {
-        order: 2;
-        width: auto;
-        border-top: none;
-        padding-top: 0;
-        gap: 1.75rem;
-    }
-
-    .nav-actions {
-        order: 3;
-    }
-
-    .navbar-auth .nav-back-wrap {
-        order: 2;
-        width: auto;
-        border-top: none;
-        padding-top: 0;
-    }
-
-    .hero-section {
-        padding: 3.75rem 0 4.25rem;
-    }
-
-    .hero-content h1 {
-        font-size: 2.35rem;
-    }
-
-    .hero-cta-group {
-        flex-direction: row;
-        align-items: center;
-    }
-
-    .card-grid-3 {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .form-row-2 {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .auth-card {
-        padding: 2.35rem 2.25rem;
-    }
-
-    .team-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .portal-footer-inner {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-    }
-}
-
-@media (min-width: 1024px) {
-    .hero-grid {
-        grid-template-columns: 1.12fr 0.88fr;
-        gap: 3rem;
-    }
-
-    .hero-content h1 {
-        font-size: 2.65rem;
-    }
-
-    .card-grid-3 {
-        grid-template-columns: repeat(3, 1fr);
-    }
-
-    .contact-grid {
-        grid-template-columns: 0.95fr 1.05fr;
-        gap: 3.5rem;
-    }
-
-    .team-grid {
-        grid-template-columns: repeat(3, 1fr);
-    }
-}
-
-
-/* Demo Quick Access Panel (login.php Week 10 Pitch) */
-/*
-.demo-access-box {
-    margin-top: 1.35rem;
-    padding: 0.95rem 1rem;
-    background-color: var(--bg-page);
-    border: 1px dashed var(--primary-border);
-    border-radius: var(--radius-md);
-}
-*/
-
-.demo-access-label {
-    display: block;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-    text-align: center;
-    margin-bottom: 0.65rem;
-}
-
-.demo-btn-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.6rem;
-}
-
-@media (min-width: 480px) {
-    .demo-btn-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-/* ==========================================================================
-   9. Student & Teacher Portal Components (UI-03, UI-04, UI-06)
+   6. Student & Teacher Portal Components (UI-03, UI-04, UI-06)
    ========================================================================== */
 
 .portal-main {
@@ -1049,35 +987,6 @@ textarea.form-control {
 .portal-page-header h1 {
     font-size: 1.75rem;
     margin-bottom: 0.4rem;
-}
-
-.mb-0 {
-    margin-bottom: 0 !important;
-}
-
-.text-muted {
-    color: var(--text-muted);
-}
-
-.text-success {
-    color: var(--success);
-}
-
-.text-danger {
-    color: var(--danger);
-}
-
-.font-semibold {
-    font-weight: 600;
-}
-
-.input-right-icon {
-    position: absolute;
-    right: 0.8rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-muted);
-    pointer-events: none;
 }
 
 /* UI-03: Filter Bar & Notes Directory */
@@ -1309,6 +1218,12 @@ textarea.form-control {
     margin: 0.75rem 0 1.1rem;
 }
 
+.demo-btn-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+}
+
 .feedback-layout {
     max-width: 780px;
 }
@@ -1427,6 +1342,11 @@ textarea.form-control {
     background-color: var(--bg-subtle);
     padding: 0.25rem 0.7rem;
     border-radius: var(--radius-pill);
+}
+
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
 }
 
 .inventory-table {
@@ -1553,87 +1473,9 @@ textarea.form-control {
     margin-top: 1.25rem;
 }
 
-@media (min-width: 768px) {
-    .filter-bar-grid {
-        grid-template-columns: 0.9fr 1.6fr auto;
-    }
-
-    .notes-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .quiz-actions-row {
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    .teacher-action-bar {
-        flex-direction: row;
-        flex-wrap: wrap;
-    }
-
-    .inventory-table thead {
-        display: table-header-group;
-    }
-
-    .inventory-table tr {
-        display: table-row;
-        border: none;
-        border-bottom: 1px solid var(--border-color);
-        padding: 0;
-        margin: 0;
-    }
-
-    .inventory-table th {
-        text-align: left;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: var(--text-muted);
-        padding: 0.65rem 0.75rem;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .inventory-table td {
-        display: table-cell;
-        padding: 0.85rem 0.75rem;
-    }
-
-    .inventory-table td::before {
-        content: none;
-    }
-
-    .author-option-row {
-        grid-template-columns: auto 1fr auto;
-    }
-
-    .correct-key-label {
-        grid-column: auto;
-    }
-
-    .authoring-footer {
-        flex-direction: row;
-        justify-content: space-between;
-        align-items: center;
-    }
-}
-
-@media (min-width: 1024px) {
-    .quiz-workspace-grid {
-        grid-template-columns: 1.25fr 0.75fr;
-        gap: 2.25rem;
-    }
-}
-
 /* ==========================================================================
-   10. Dashboards, Progress Logs & PDF Export Banner (UI-05 & M04)
+   7. Dashboards, Progress Logs, PDF Export & Pagination (UI-05 & M04)
    ========================================================================== */
-
-.badge-pill--danger {
-    background-color: var(--danger-bg);
-    color: var(--danger);
-    border-color: var(--danger-border);
-}
 
 .profile-kpi-card {
     background-color: var(--bg-surface);
@@ -1776,103 +1618,249 @@ textarea.form-control {
     color: var(--text-muted);
 }
 
+/* Pagination Bar (DITM 2123 Lecture 12 Slide 14 & Lab 10 TD-02) */
+.pagination-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+    margin-top: 1.15rem;
+}
+
+.pagination-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 0.65rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+    color: var(--text-main);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.pagination-link:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.pagination-link.is-active {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: var(--text-inverse);
+}
+
+/* ==========================================================================
+   8. Footers (Public Dark Footer & Portal Minimal Footer)
+   ========================================================================== */
+
+.site-footer-dark {
+    background-color: var(--bg-footer-dark);
+    color: #e2e8f0;
+    padding: 1.25rem 0;
+    text-align: center;
+    font-size: 0.8125rem;
+}
+
+.site-footer-portal {
+    background-color: var(--bg-page);
+    border-top: 1px solid var(--border-color);
+    padding: 1.15rem 0;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+
+.portal-footer-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+/* ==========================================================================
+   9. Responsive Breakpoints (sm >= 480px, md >= 768px, lg >= 1024px)
+   ========================================================================== */
+
+@media (min-width: 480px) {
+    .demo-btn-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
 @media (min-width: 768px) {
+    .container {
+        padding-left: 1.75rem;
+        padding-right: 1.75rem;
+    }
+
+    .nav-links {
+        order: 2;
+        width: auto;
+        border-top: none;
+        padding-top: 0;
+        gap: 1.75rem;
+    }
+
+    .nav-actions {
+        order: 3;
+    }
+
+    .navbar-auth .nav-back-wrap {
+        order: 2;
+        width: auto;
+        border-top: none;
+        padding-top: 0;
+    }
+
+    .hero-section {
+        padding: 3.75rem 0 4.25rem;
+    }
+
+    .hero-content h1 {
+        font-size: 2.35rem;
+    }
+
+    .hero-cta-group {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .card-grid-3 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .curriculum-track-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stat-strip {
+        grid-template-columns: repeat(4, 1fr);
+    }
+
+    .form-row-2 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .auth-card {
+        padding: 2.35rem 2.25rem;
+    }
+
+    .team-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .filter-bar-grid {
+        grid-template-columns: 0.9fr 1.6fr auto;
+    }
+
+    .notes-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .quiz-actions-row {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .teacher-action-bar {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .inventory-table thead {
+        display: table-header-group;
+    }
+
+    .inventory-table tr {
+        display: table-row;
+        border: none;
+        border-bottom: 1px solid var(--border-color);
+        padding: 0;
+        margin: 0;
+    }
+
+    .inventory-table th {
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 0.65rem 0.75rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .inventory-table td {
+        display: table-cell;
+        padding: 0.85rem 0.75rem;
+    }
+
+    .inventory-table td::before {
+        content: none;
+    }
+
+    .author-option-row {
+        grid-template-columns: auto 1fr auto;
+    }
+
+    .correct-key-label {
+        grid-column: auto;
+    }
+
+    .authoring-footer {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+
     .profile-header-grid {
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
     }
 
-    .kpi-grid-2 {
+    .kpi-grid-2,
+    .kpi-grid-4 {
         grid-template-columns: repeat(2, 1fr);
     }
 
-    .kpi-grid-4 {
-        grid-template-columns: repeat(2, 1fr);
+    .portal-footer-inner {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
     }
 }
 
 @media (min-width: 1024px) {
+    .hero-grid {
+        grid-template-columns: 1.12fr 0.88fr;
+        gap: 3rem;
+    }
+
+    .hero-content h1 {
+        font-size: 2.65rem;
+    }
+
+    .card-grid-3 {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .contact-grid {
+        grid-template-columns: 0.95fr 1.05fr;
+        gap: 3.5rem;
+    }
+
+    .team-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .quiz-workspace-grid {
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 2.25rem;
+    }
+
     .kpi-grid-4 {
-        grid-template-columns: repeat(4, 1fr);
-    }
-}
-
-/* ==========================================================================
-   11. Dynamic Public Curriculum Tracks & Live Platform Stats
-   ========================================================================== */
-
-.curriculum-track-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.25rem;
-}
-
-.curriculum-track-id {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    letter-spacing: 0.04em;
-}
-
-.curriculum-track-stats {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    margin-top: 0.9rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border-color);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--primary);
-}
-
-.stat-strip {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.85rem;
-    margin-top: 1.5rem;
-    max-width: 780px;
-}
-
-.stat-strip-item {
-    background-color: var(--bg-page);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: 0.9rem 1rem;
-}
-
-.stat-strip-item strong {
-    display: block;
-    font-size: 1.4rem;
-    font-weight: 800;
-    color: var(--primary);
-    line-height: 1.2;
-}
-
-.stat-strip-item span {
-    font-size: 0.78rem;
-    color: var(--text-muted);
-    font-weight: 500;
-}
-
-.empty-state-box {
-    background-color: var(--bg-page);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-md);
-    padding: 1.5rem;
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-}
-
-@media (min-width: 768px) {
-    .curriculum-track-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
-
-    .stat-strip {
         grid-template-columns: repeat(4, 1fr);
     }
 }

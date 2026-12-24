@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
@@ -10,7 +11,7 @@ $active_nav  = 'quizzes';
 
 $csrf_token          = fimi_csrf_token();
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$error_banner        = (isset($_GET['error']) && $_GET['error'] === 'invalid_submission')
+$error_banner        = (($_GET['error'] ?? '') === 'invalid_submission')
     ? 'Please select valid answers and submit the quiz form directly.'
     : '';
 
@@ -21,13 +22,7 @@ $subject_attempts = 0;
 
 if ($pdo instanceof PDO) {
     try {
-        $subj_stmt = $pdo->query(
-            'SELECT subject_id, subject_name, curriculum_level
-             FROM subject
-             WHERE is_active = 1
-             ORDER BY subject_id ASC'
-        );
-        $subjects = $subj_stmt ? $subj_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $subjects = fimi_get_active_subjects($pdo, false);
 
         if (!empty($subjects)) {
             foreach ($subjects as $sub) {
@@ -64,7 +59,7 @@ if ($pdo instanceof PDO) {
         $error_banner = 'Unable to load quiz questions right now. Please try again.';
     }
 } else {
-    $error_banner = 'Database connection is unavailable.';
+    $error_banner = $db_error ?? 'Database connection is unavailable.';
 }
 
 $total_q = count($questions);
@@ -79,20 +74,17 @@ require_once __DIR__ . '/../includes/header.php';
             <h1>
                 Interactive Assessment Arena
                 <?php if ($active_subject): ?>
-                    - <?php echo htmlspecialchars($active_subject['subject_name'], ENT_QUOTES, 'UTF-8'); ?>
+                    - <?php echo e($active_subject['subject_name']); ?>
                 <?php endif; ?>
             </h1>
             <p>Select one option for every question below, then submit to receive instant server-scored feedback and teacher rationales.</p>
         </section>
 
         <?php if ($error_banner !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($error_banner, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($error_banner); ?></span></div>
         <?php endif; ?>
 
         <div class="quiz-workspace-grid">
-            <!-- Left Column: Active Quiz Sheet -->
             <section aria-label="Quiz questions">
                 <div class="quiz-col-head">
                     <h2>Active Assessment</h2>
@@ -102,12 +94,10 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <p class="quiz-col-sub">
                     <?php if ($active_subject): ?>
-                        <?php echo htmlspecialchars($active_subject['curriculum_level'], ENT_QUOTES, 'UTF-8'); ?> &middot;
-                        Showing <?php echo $total_q; ?> active question(s)
+                        <?php echo e($active_subject['curriculum_level']); ?> &middot; Showing <?php echo $total_q; ?> active question(s)
                     <?php endif; ?>
                 </p>
 
-                <!-- Unanswered Question JS Alert Banner -->
                 <div id="quizValidationAlert" class="alert alert-danger is-hidden" role="alert">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="10"></circle>
@@ -119,7 +109,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <?php if ($total_q > 0): ?>
                     <form id="quizForm" action="quiz_process.php" method="POST" novalidate>
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                         <input type="hidden" name="subject_id" value="<?php echo (int) $selected_subject_id; ?>">
 
                         <?php foreach ($questions as $idx => $q): ?>
@@ -136,18 +126,15 @@ require_once __DIR__ . '/../includes/header.php';
                             <article class="quiz-question-card" data-question-number="<?php echo $display_num; ?>">
                                 <input type="hidden" name="question_ids[]" value="<?php echo $qid; ?>">
                                 <span class="quiz-q-label">Question <?php echo $display_num; ?> of <?php echo $total_q; ?></span>
-                                <h3><?php echo htmlspecialchars($q['question_text'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                <h3><?php echo e($q['question_text']); ?></h3>
 
                                 <div class="quiz-options-list">
                                     <?php foreach ($options as $letter => $opt_text): ?>
                                         <label class="quiz-option">
-                                            <input
-                                                type="radio"
-                                                name="answers[<?php echo $qid; ?>]"
-                                                value="<?php echo htmlspecialchars($letter, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <input type="radio" name="answers[<?php echo $qid; ?>]" value="<?php echo e($letter); ?>">
                                             <span class="quiz-option-box">
                                                 <span class="quiz-radio-dot" aria-hidden="true"></span>
-                                                <span><?php echo htmlspecialchars($letter . ') ' . $opt_text, ENT_QUOTES, 'UTF-8'); ?></span>
+                                                <span><?php echo e($letter . ') ' . $opt_text); ?></span>
                                             </span>
                                         </label>
                                     <?php endforeach; ?>
@@ -167,12 +154,11 @@ require_once __DIR__ . '/../includes/header.php';
                     </form>
                 <?php else: ?>
                     <div class="alert alert-warning" role="status">
-                        <span>No active multiple-choice questions are currently available for this subject. Please select another subject or review revision notes first.</span>
+                        <span>No active multiple-choice questions are currently available for this subject.</span>
                     </div>
                 <?php endif; ?>
             </section>
 
-            <!-- Right Column: Dynamic Subject Switcher & Assessment Guide -->
             <aside aria-label="Assessment guide">
                 <div class="quiz-col-head">
                     <h2>Assessment Guide</h2>
@@ -194,10 +180,9 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="demo-btn-grid">
                                 <?php foreach ($subjects as $sub): ?>
                                     <?php $is_cur = ((int) $sub['subject_id'] === $selected_subject_id); ?>
-                                    <a
-                                        href="take_quiz.php?subject_id=<?php echo (int) $sub['subject_id']; ?>"
+                                    <a href="take_quiz.php?subject_id=<?php echo (int) $sub['subject_id']; ?>"
                                         class="btn <?php echo $is_cur ? 'btn-primary' : 'btn-outline'; ?>">
-                                        <?php echo htmlspecialchars($sub['subject_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php echo e($sub['subject_name']); ?>
                                     </a>
                                 <?php endforeach; ?>
                             </div>

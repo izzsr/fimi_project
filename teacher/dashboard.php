@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
@@ -35,16 +36,7 @@ if ($pdo instanceof PDO) {
             $flagged_attempts = (int) $agg_row['flagged_count'];
         }
 
-        $rec_stmt = $pdo->query(
-            'SELECT qa.attempt_id, qa.score_percentage, qa.attempt_date,
-                    u.full_name AS student_name, s.subject_name
-             FROM quiz_attempt qa
-             INNER JOIN user u ON u.user_id = qa.user_id
-             INNER JOIN subject s ON s.subject_id = qa.subject_id
-             ORDER BY qa.attempt_date DESC, qa.attempt_id DESC
-             LIMIT 5'
-        );
-        $recent_cohort = $rec_stmt ? $rec_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $recent_cohort = fimi_get_cohort_logs($pdo, 0, 'all', '', 5, 0);
 
         $inq_stmt = $pdo->query(
             'SELECT inquiry_id, sender_name, sender_email, message, submitted_at
@@ -58,7 +50,7 @@ if ($pdo instanceof PDO) {
         $db_msg = 'Unable to load cohort dashboard metrics right now.';
     }
 } else {
-    $db_msg = 'Database connection is unavailable.';
+    $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
 
 require_once __DIR__ . '/../includes/header.php';
@@ -67,25 +59,21 @@ require_once __DIR__ . '/../includes/header.php';
 <main class="portal-main">
     <div class="container">
         <section class="portal-page-header">
-            <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo htmlspecialchars($teacher_code, ENT_QUOTES, 'UTF-8'); ?></span>
+            <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo e($teacher_code); ?></span>
             <h1>Cohort Oversight &amp; Curriculum Control</h1>
             <p>Manage Cambridge Year 9 Business &amp; Commerce revision units, MCQ banks, and student progress.</p>
         </section>
 
         <?php if ($db_msg !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($db_msg, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($db_msg); ?></span></div>
         <?php endif; ?>
 
-        <!-- Action Bar -->
         <div class="teacher-action-bar">
             <a href="manage_notes.php" class="btn btn-outline">+ Add New Revision Note</a>
             <a href="manage_questions.php" class="btn btn-primary">+ Add Question to Pool</a>
             <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
         </div>
 
-        <!-- Live Cohort KPI Summary -->
         <section class="kpi-grid-4" aria-label="Cohort metrics">
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">Active Year 9 Students</span>
@@ -101,8 +89,8 @@ require_once __DIR__ . '/../includes/header.php';
 
             <article class="kpi-box <?php echo ($total_attempts > 0 && $cohort_avg < 50.0) ? 'kpi-box--danger' : 'kpi-box--success'; ?>">
                 <span class="kpi-label">Cohort Average Score</span>
-                <div class="kpi-value"><?php echo htmlspecialchars(number_format($cohort_avg, 1), ENT_QUOTES, 'UTF-8'); ?>%</div>
-                <span class="kpi-sub">Across all assessments</span>
+                <div class="kpi-value"><?php echo e(number_format($cohort_avg, 1)); ?>%</div>
+                <span class="kpi-sub"><?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($cohort_avg)) : 'No attempts yet'; ?></span>
             </article>
 
             <article class="kpi-box <?php echo $flagged_attempts > 0 ? 'kpi-box--danger' : 'kpi-box--success'; ?>">
@@ -114,7 +102,6 @@ require_once __DIR__ . '/../includes/header.php';
             </article>
         </section>
 
-        <!-- Recent Cohort Attempts Preview -->
         <section class="inventory-card">
             <div class="inventory-card-head">
                 <h2>Recent Student Cohort Activity</h2>
@@ -138,31 +125,15 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($recent_cohort as $row): ?>
                                 <?php
                                 $score = (float) $row['score_percentage'];
-                                if ($score < 50.0) {
-                                    $pill       = 'badge-pill--danger';
-                                    $status_txt = 'NEEDS SUPPORT (<50%)';
-                                    $txt_cls    = 'text-danger';
-                                } elseif ($score >= 85.0) {
-                                    $pill       = 'badge-pill--success';
-                                    $status_txt = 'EXCELLENT PASS';
-                                    $txt_cls    = 'text-success';
-                                } elseif ($score >= 75.0) {
-                                    $pill       = '';
-                                    $status_txt = 'PASS';
-                                    $txt_cls    = 'text-success';
-                                } else {
-                                    $pill       = 'badge-pill--warning';
-                                    $status_txt = 'MODERATE PASS';
-                                    $txt_cls    = 'text-muted';
-                                }
+                                $meta  = fimi_status_meta($score, true);
                                 ?>
                                 <tr>
-                                    <td data-label="Attempt ID"><strong><?php echo htmlspecialchars(fimi_format_code('AT', (int) $row['attempt_id']), ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Student Name"><?php echo htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Subject Track"><?php echo htmlspecialchars($row['subject_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Score (%)"><span class="badge-pill <?php echo $pill; ?>"><?php echo htmlspecialchars(number_format($score, 1) . '%', ENT_QUOTES, 'UTF-8'); ?></span></td>
-                                    <td data-label="Status"><span class="<?php echo $txt_cls; ?> font-semibold"><?php echo $status_txt; ?></span></td>
-                                    <td data-label="Date"><?php echo htmlspecialchars(date('Y-m-d', strtotime($row['attempt_date'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td data-label="Attempt ID"><strong><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></strong></td>
+                                    <td data-label="Student Name"><?php echo e($row['student_name']); ?></td>
+                                    <td data-label="Subject Track"><?php echo e($row['subject_name']); ?></td>
+                                    <td data-label="Score (%)"><span class="badge-pill <?php echo e($meta['pill_class']); ?>"><?php echo e(number_format($score, 1) . '%'); ?></span></td>
+                                    <td data-label="Status"><span class="<?php echo e($meta['text_class']); ?> font-semibold"><?php echo e($meta['label']); ?></span></td>
+                                    <td data-label="Date"><?php echo e(date('Y-m-d', strtotime($row['attempt_date']))); ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -175,7 +146,6 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </section>
 
-        <!-- Recent Support Inquiries (FR-14) -->
         <section class="inventory-card" aria-label="Recent support inquiries">
             <div class="inventory-card-head">
                 <h2>Recent Support &amp; Feedback Inquiries (FR-14)</h2>
@@ -196,10 +166,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($recent_inquiries as $inq): ?>
                                 <tr>
-                                    <td data-label="Sender"><strong><?php echo htmlspecialchars($inq['sender_name'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Email"><?php echo htmlspecialchars($inq['sender_email'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Message"><?php echo htmlspecialchars($inq['message'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Submitted At"><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($inq['submitted_at'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td data-label="Sender"><strong><?php echo e($inq['sender_name']); ?></strong></td>
+                                    <td data-label="Email"><?php echo e($inq['sender_email']); ?></td>
+                                    <td data-label="Message"><?php echo e($inq['message']); ?></td>
+                                    <td data-label="Submitted At"><?php echo e(date('Y-m-d H:i', strtotime($inq['submitted_at']))); ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

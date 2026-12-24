@@ -2,7 +2,7 @@
 
 /**
  * FiMi (FitMind) - Idempotent Database Seed Script
- * Generates real PASSWORD_BCRYPT hashes and seeds Cambridge Year 9 subjects,
+ * Generates PASSWORD_BCRYPT (cost 12) hashes and seeds Cambridge Year 9 subjects,
  * revision notes, 10 MCQ questions, sample quiz attempts, and an inquiry.
  */
 
@@ -20,8 +20,7 @@ function fimi_run_seed(PDO $pdo): array
     $pdo->beginTransaction();
 
     try {
-        // 1. Seed Users (Teacher + Students)
-        $dev_password_hash = password_hash('Password123!', PASSWORD_BCRYPT);
+        $dev_password_hash = password_hash('Password123!', PASSWORD_BCRYPT, ['cost' => 12]);
         $seed_users = [
             ['Ranjenii Subramaniam', 'ranjenii@internationalsch.edu', 'Teacher'],
             ['Lingeshevaran A/L Vejanthern', 'lingesh@internationalsch.edu', 'Student'],
@@ -53,7 +52,6 @@ function fimi_run_seed(PDO $pdo): array
             }
         }
 
-        // 2. Seed Subjects
         $seed_subjects = [
             [
                 'Cambridge Business Studies',
@@ -94,7 +92,6 @@ function fimi_run_seed(PDO $pdo): array
         $business_id = $subject_ids['Cambridge Business Studies'];
         $commerce_id = $subject_ids['Cambridge Commerce'];
 
-        // 3. Seed Revision Notes
         $seed_notes = [
             [
                 $business_id,
@@ -141,9 +138,7 @@ function fimi_run_seed(PDO $pdo): array
             }
         }
 
-        // 4. Seed 10 MCQ Questions (5 Business + 5 Commerce)
         $seed_questions = [
-            // Business Studies (5)
             [
                 $business_id,
                 'Which of the following is considered a primary method of market research?',
@@ -194,7 +189,6 @@ function fimi_run_seed(PDO $pdo): array
                 'B',
                 'Shareholders invest capital in expectation of dividends and long-term capital growth.',
             ],
-            // Commerce (5)
             [
                 $commerce_id,
                 'Which activity belongs to the tertiary sector of commerce?',
@@ -271,7 +265,6 @@ function fimi_run_seed(PDO $pdo): array
             }
         }
 
-        // 5. Seed Sample Quiz Attempts (only if table is empty so real user attempts stay clean)
         $attempt_count = (int) $pdo->query('SELECT COUNT(*) FROM quiz_attempt')->fetchColumn();
         if ($attempt_count === 0) {
             $lingesh_id = $user_ids['lingesh@internationalsch.edu'];
@@ -304,7 +297,6 @@ function fimi_run_seed(PDO $pdo): array
             }
         }
 
-        // 6. Seed Sample Support Inquiry (if table is empty)
         $inq_count = (int) $pdo->query('SELECT COUNT(*) FROM inquiry')->fetchColumn();
         if ($inq_count === 0) {
             $ins_inq = $pdo->prepare(
@@ -329,7 +321,6 @@ function fimi_run_seed(PDO $pdo): array
     }
 }
 
-// Allow direct execution via VS Code terminal: php database/seed.php
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     require_once __DIR__ . '/../config/database.php';
 
