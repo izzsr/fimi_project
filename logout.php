@@ -1,0 +1,22 @@
+<?php
+
+/**
+ * FiMi (FitMind) - Secure Session Destruction & Audit Logging (FR-03)
+ */
+require_once __DIR__ . '/includes/auth_guard.php';
+require_once __DIR__ . '/config/database.php';
+
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+
+$uid       = fimi_current_user_id();
+$db_handle = $pdo ?? ($conn ?? null);
+
+if ($uid > 0) {
+    fimi_audit_log($db_handle, $uid, 'LOGOUT', 'user:' . $uid);
+}
+
+fimi_clear_session();
+
+header('Location: login.php?logged_out=1');
+exit;
