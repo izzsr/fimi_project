@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
@@ -10,30 +11,23 @@ $page_layout = 'teacher';
 $csrf_token = fimi_csrf_token();
 $teacher_id = fimi_current_user_id();
 
-$flash_success = '';
-$flash_error   = '';
-
-if (isset($_GET['status'])) {
-    if ($_GET['status'] === 'created') {
-        $flash_success = 'New modular revision note published successfully.';
-    } elseif ($_GET['status'] === 'updated') {
-        $flash_success = 'Revision note updated successfully.';
-    } elseif ($_GET['status'] === 'archived') {
-        $flash_success = 'Revision note archived cleanly.';
-    }
-}
+$flash_success = match ($_GET['status'] ?? '') {
+    'created'  => 'New modular revision note published successfully.',
+    'updated'  => 'Revision note updated successfully.',
+    'archived' => 'Revision note archived cleanly.',
+    default    => '',
+};
+$flash_error = '';
 
 $subjects     = [];
 $notes_list   = [];
 $editing_note = null;
 
 if ($pdo instanceof PDO) {
-    // Handle Create, Update, and Soft-Archive POST actions
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $submitted_csrf = $_POST['csrf_token'] ?? '';
-        $action         = $_POST['action'] ?? '';
+        $action = $_POST['action'] ?? '';
 
-        if (!fimi_verify_csrf($submitted_csrf)) {
+        if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
             $flash_error = 'Invalid security token. Please refresh and try again.';
         } else {
             try {
@@ -69,7 +63,6 @@ if ($pdo instanceof PDO) {
                     if ($note_id <= 0 || $subject_id <= 0 || $topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
                         $flash_error = 'All note fields are required when updating.';
                     } else {
-                        // BR-03 ownership check: user_id = :uid
                         $upd = $pdo->prepare(
                             'UPDATE revision_note
                              SET subject_id = :sid, topic_title = :title, content = :content
@@ -90,16 +83,12 @@ if ($pdo instanceof PDO) {
                     $note_id = (int) ($_POST['note_id'] ?? 0);
 
                     if ($note_id > 0) {
-                        // Soft-delete preserving audit integrity (BR-03)
                         $arch = $pdo->prepare(
                             'UPDATE revision_note
                              SET is_active = 0, deleted_at = NOW()
                              WHERE note_id = :nid AND user_id = :uid AND is_active = 1'
                         );
-                        $arch->execute([
-                            ':nid' => $note_id,
-                            ':uid' => $teacher_id,
-                        ]);
+                        $arch->execute([':nid' => $note_id, ':uid' => $teacher_id]);
 
                         if ($arch->rowCount() > 0) {
                             fimi_audit_log($pdo, $teacher_id, 'NOTE_ARCHIVE', 'revision_note:' . fimi_format_code('NT', $note_id));
@@ -116,10 +105,9 @@ if ($pdo instanceof PDO) {
         }
     }
 
-    // Load active subjects, active notes inventory, and optional edit target
     try {
-        $subj_stmt = $pdo->query('SELECT subject_id, subject_name FROM subject WHERE is_active = 1 ORDER BY subject_id ASC');
-        $subjects  = $subj_stmt ? $subj_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        // Includes curriculum_level — fixes Undefined array key warning
+        $subjects = fimi_get_active_subjects($pdo, false);
 
         $inv_stmt = $pdo->query(
             'SELECT rn.note_id, rn.user_id, rn.topic_title, rn.date_posted, s.subject_name, u.full_name AS author_name
@@ -152,6 +140,8 @@ if ($pdo instanceof PDO) {
         error_log('[FiMi Load Notes Error] ' . $e->getMessage());
         $flash_error = 'Unable to load revision notes inventory.';
     }
+} else {
+    $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
 $form_subject_id  = $editing_note ? (int) $editing_note['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
@@ -170,18 +160,13 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <?php if ($flash_success !== ''): ?>
-            <div class="alert alert-success" role="status">
-                <span><?php echo htmlspecialchars($flash_success, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-success" role="status"><span><?php echo e($flash_success); ?></span></div>
         <?php endif; ?>
 
         <?php if ($flash_error !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($flash_error, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($flash_error); ?></span></div>
         <?php endif; ?>
 
-        <!-- Notes Inventory Table -->
         <section class="inventory-card" aria-label="Revision notes inventory">
             <div class="inventory-card-head">
                 <h2>Curriculum Revision Notes Inventory (Cambridge Business &amp; Commerce)</h2>
@@ -209,16 +194,16 @@ require_once __DIR__ . '/../includes/header.php';
                                 $is_owner  = ((int) $row['user_id'] === $teacher_id);
                                 ?>
                                 <tr>
-                                    <td data-label="Note ID"><strong><?php echo htmlspecialchars($note_code, ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Subject"><?php echo htmlspecialchars($row['subject_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Topic Title"><?php echo htmlspecialchars($row['topic_title'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Author"><?php echo htmlspecialchars($row['author_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Date Posted"><?php echo htmlspecialchars(date('Y-m-d', strtotime($row['date_posted'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td data-label="Note ID"><strong><?php echo e($note_code); ?></strong></td>
+                                    <td data-label="Subject"><?php echo e($row['subject_name']); ?></td>
+                                    <td data-label="Topic Title"><?php echo e($row['topic_title']); ?></td>
+                                    <td data-label="Author"><?php echo e($row['author_name']); ?></td>
+                                    <td data-label="Date Posted"><?php echo e(date('Y-m-d', strtotime($row['date_posted']))); ?></td>
                                     <td data-label="Actions" class="table-actions">
                                         <?php if ($is_owner): ?>
                                             <a href="manage_notes.php?edit_id=<?php echo $nid; ?>#noteAuthoringCard" class="action-edit">Edit</a>
-                                            <form action="manage_notes.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive revision note <?php echo htmlspecialchars($note_code, ENT_QUOTES, 'UTF-8'); ?>? It will be hidden from students while keeping audit history." style="display:inline;">
-                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <form action="manage_notes.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive revision note <?php echo e($note_code); ?>? It will be hidden from students while keeping audit history." style="display:inline;">
+                                                <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                                                 <input type="hidden" name="action" value="archive">
                                                 <input type="hidden" name="note_id" value="<?php echo $nid; ?>">
                                                 <button type="submit" class="action-delete" style="background:none; border:none; padding:0; font:inherit; cursor:pointer;">Archive</button>
@@ -239,14 +224,13 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </section>
 
-        <!-- Note Authoring / Editing Card -->
         <section class="authoring-card" id="noteAuthoringCard">
             <div class="authoring-card-head">
                 <div>
                     <span class="eyebrow">Note Authoring</span>
                     <h2>
                         <?php echo $editing_note
-                            ? 'Edit Revision Note (' . htmlspecialchars(fimi_format_code('NT', (int) $editing_note['note_id']), ENT_QUOTES, 'UTF-8') . ')'
+                            ? 'Edit Revision Note (' . e(fimi_format_code('NT', (int) $editing_note['note_id'])) . ')'
                             : 'Author New Modular Revision Note'; ?>
                     </h2>
                 </div>
@@ -257,7 +241,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <form id="noteForm" action="manage_notes.php" method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                 <input type="hidden" name="action" value="<?php echo $editing_note ? 'update' : 'create'; ?>">
                 <?php if ($editing_note): ?>
                     <input type="hidden" name="note_id" value="<?php echo (int) $editing_note['note_id']; ?>">
@@ -267,10 +251,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <label for="note_subject" class="form-label">Subject</label>
                     <select id="note_subject" name="subject_id" class="form-control" required>
                         <?php foreach ($subjects as $sub): ?>
-                            <option
-                                value="<?php echo (int) $sub['subject_id']; ?>"
-                                <?php echo $form_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($sub['subject_name'] . ' (' . $sub['curriculum_level'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                            <option value="<?php echo (int) $sub['subject_id']; ?>" <?php echo $form_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
+                                <?php echo e($sub['subject_name'] . ' (' . ($sub['curriculum_level'] ?? 'Year 9') . ')'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -278,26 +260,16 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="form-group">
                     <label for="topic_title" class="form-label">Topic Title</label>
-                    <input
-                        type="text"
-                        id="topic_title"
-                        name="topic_title"
-                        class="form-control"
-                        placeholder="e.g. Topic 2.1: Market Research Methods"
-                        maxlength="200"
-                        value="<?php echo htmlspecialchars($form_topic_title, ENT_QUOTES, 'UTF-8'); ?>"
-                        required>
+                    <input type="text" id="topic_title" name="topic_title" class="form-control"
+                        placeholder="e.g. Topic 2.1: Market Research Methods" maxlength="200"
+                        value="<?php echo e($form_topic_title); ?>" required>
                 </div>
 
                 <div class="form-group">
                     <label for="note_content" class="form-label">Revision Content</label>
-                    <textarea
-                        id="note_content"
-                        name="content"
-                        class="form-control"
+                    <textarea id="note_content" name="content" class="form-control"
                         placeholder="Write syllabus-aligned study notes, key definitions, and examples..."
-                        rows="5"
-                        required><?php echo htmlspecialchars($form_content, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                        rows="5" required><?php echo e($form_content); ?></textarea>
                 </div>
 
                 <div class="authoring-footer">

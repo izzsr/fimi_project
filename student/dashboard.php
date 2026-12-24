@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
@@ -14,56 +15,25 @@ $student_name = $_SESSION['full_name'] ?? 'Student';
 
 $total_attempts  = 0;
 $avg_score       = 0.0;
-$latest_attempt  = null;
 $active_modules  = 0;
 $recent_attempts = [];
+$latest_attempt  = null;
 $db_msg          = '';
 
 if ($pdo instanceof PDO) {
     try {
-        // 1. Aggregate student KPIs
-        $kpi_stmt = $pdo->prepare(
-            'SELECT COUNT(*) AS total_attempts,
-                    COALESCE(AVG(score_percentage), 0) AS avg_score
-             FROM quiz_attempt
-             WHERE user_id = :uid'
-        );
-        $kpi_stmt->execute([':uid' => $student_id]);
-        $kpi_row = $kpi_stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($kpi_row) {
-            $total_attempts = (int) $kpi_row['total_attempts'];
-            $avg_score      = (float) $kpi_row['avg_score'];
-        }
-
-        // 2. Active revision notes count
-        $mod_stmt = $pdo->query(
-            'SELECT COUNT(*)
-             FROM revision_note rn
-             INNER JOIN subject s ON s.subject_id = rn.subject_id
-             WHERE rn.is_active = 1 AND s.is_active = 1'
-        );
-        $active_modules = $mod_stmt ? (int) $mod_stmt->fetchColumn() : 0;
-
-        // 3. Recent 5 quiz attempts
-        $rec_stmt = $pdo->prepare(
-            'SELECT qa.attempt_id, qa.total_question, qa.correct_count, qa.score_percentage, qa.attempt_date,
-                    s.subject_name
-             FROM quiz_attempt qa
-             INNER JOIN subject s ON s.subject_id = qa.subject_id
-             WHERE qa.user_id = :uid
-             ORDER BY qa.attempt_date DESC, qa.attempt_id DESC
-             LIMIT 5'
-        );
-        $rec_stmt->execute([':uid' => $student_id]);
-        $recent_attempts = $rec_stmt->fetchAll(PDO::FETCH_ASSOC);
+        $metrics         = fimi_get_student_metrics($pdo, $student_id);
+        $total_attempts  = $metrics['total_attempts'];
+        $avg_score       = $metrics['avg_score'];
+        $active_modules  = $metrics['active_modules'];
+        $recent_attempts = fimi_get_student_attempts($pdo, $student_id, 5, 0);
         $latest_attempt  = $recent_attempts[0] ?? null;
     } catch (Throwable $e) {
         error_log('[FiMi Student Dashboard Error] ' . $e->getMessage());
         $db_msg = 'Unable to load dashboard metrics right now.';
     }
 } else {
-    $db_msg = 'Database connection is unavailable.';
+    $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
 
 require_once __DIR__ . '/../includes/header.php';
@@ -72,18 +42,15 @@ require_once __DIR__ . '/../includes/header.php';
 <main class="portal-main">
     <div class="container">
         <section class="portal-page-header">
-            <span class="eyebrow">Student Portal &middot; <?php echo htmlspecialchars($student_code, ENT_QUOTES, 'UTF-8'); ?></span>
-            <h1>Welcome back, <?php echo htmlspecialchars($student_name, ENT_QUOTES, 'UTF-8'); ?></h1>
+            <span class="eyebrow">Student Portal &middot; <?php echo e($student_code); ?></span>
+            <h1>Welcome back, <?php echo e($student_name); ?></h1>
             <p>Track your Cambridge Lower Secondary Year 9 Business &amp; Commerce revision progress.</p>
         </section>
 
         <?php if ($db_msg !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($db_msg, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($db_msg); ?></span></div>
         <?php endif; ?>
 
-        <!-- 4-Card Live KPI Overview -->
         <section class="kpi-grid-4" aria-label="Student performance metrics">
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">Total Attempts Logged</span>
@@ -93,32 +60,20 @@ require_once __DIR__ . '/../includes/header.php';
 
             <article class="kpi-box <?php echo ($total_attempts > 0 && $avg_score < 50.0) ? 'kpi-box--danger' : 'kpi-box--success'; ?>">
                 <span class="kpi-label">Cumulative Average</span>
-                <div class="kpi-value"><?php echo htmlspecialchars(number_format($avg_score, 1), ENT_QUOTES, 'UTF-8'); ?>%</div>
+                <div class="kpi-value"><?php echo e(number_format($avg_score, 1)); ?>%</div>
                 <span class="kpi-sub">
-                    <?php
-                    if ($total_attempts === 0) {
-                        echo 'No attempts yet';
-                    } elseif ($avg_score >= 75.0) {
-                        echo 'Excellent standing';
-                    } elseif ($avg_score >= 50.0) {
-                        echo 'Satisfactory progress';
-                    } else {
-                        echo 'Needs targeted revision';
-                    }
-                    ?>
+                    <?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($avg_score)) : 'No attempts yet'; ?>
                 </span>
             </article>
 
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">Latest Quiz Score</span>
                 <div class="kpi-value">
-                    <?php echo $latest_attempt
-                        ? htmlspecialchars(number_format((float) $latest_attempt['score_percentage'], 1) . '%', ENT_QUOTES, 'UTF-8')
-                        : '&mdash;'; ?>
+                    <?php echo $latest_attempt ? e(number_format((float) $latest_attempt['score_percentage'], 1) . '%') : '&mdash;'; ?>
                 </div>
                 <span class="kpi-sub">
                     <?php echo $latest_attempt
-                        ? htmlspecialchars($latest_attempt['subject_name'] . ' (' . fimi_format_code('AT', (int) $latest_attempt['attempt_id']) . ')', ENT_QUOTES, 'UTF-8')
+                        ? e($latest_attempt['subject_name'] . ' (' . fimi_format_code('AT', (int) $latest_attempt['attempt_id']) . ')')
                         : 'Complete a quiz to begin'; ?>
                 </span>
             </article>
@@ -130,7 +85,6 @@ require_once __DIR__ . '/../includes/header.php';
             </article>
         </section>
 
-        <!-- Quick Actions -->
         <section class="card-grid-3" style="margin-bottom: 1.5rem;" aria-label="Student quick actions">
             <article class="feature-card">
                 <div class="icon-tile" aria-hidden="true">
@@ -169,7 +123,6 @@ require_once __DIR__ . '/../includes/header.php';
             </article>
         </section>
 
-        <!-- Recent Activity Snapshot -->
         <section class="inventory-card">
             <div class="inventory-card-head">
                 <h2>Recent Assessment Snapshot</h2>
@@ -192,16 +145,14 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($recent_attempts as $row): ?>
                                 <?php
                                 $score = (float) $row['score_percentage'];
-                                $pill  = ($score >= 85.0)
-                                    ? 'badge-pill--success'
-                                    : (($score >= 75.0) ? '' : (($score >= 50.0) ? 'badge-pill--warning' : 'badge-pill--danger'));
+                                $meta  = fimi_status_meta($score, false);
                                 ?>
                                 <tr>
-                                    <td data-label="Attempt ID"><strong><?php echo htmlspecialchars(fimi_format_code('AT', (int) $row['attempt_id']), ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Subject Track"><?php echo htmlspecialchars($row['subject_name'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td data-label="Attempt ID"><strong><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></strong></td>
+                                    <td data-label="Subject Track"><?php echo e($row['subject_name']); ?></td>
                                     <td data-label="Result"><?php echo (int) $row['correct_count']; ?> / <?php echo (int) $row['total_question']; ?> Correct</td>
-                                    <td data-label="Score (%)"><span class="badge-pill <?php echo $pill; ?>"><?php echo htmlspecialchars(number_format($score, 1) . '%', ENT_QUOTES, 'UTF-8'); ?></span></td>
-                                    <td data-label="Date"><?php echo htmlspecialchars(date('Y-m-d', strtotime($row['attempt_date'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td data-label="Score (%)"><span class="badge-pill <?php echo e($meta['pill_class']); ?>"><?php echo e(number_format($score, 1) . '%'); ?></span></td>
+                                    <td data-label="Date"><?php echo e(date('Y-m-d', strtotime($row['attempt_date']))); ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
