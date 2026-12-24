@@ -1,6 +1,5 @@
 # FiMi (FitMind) — Interactive E-Learning & Academic Revision Platform
-**Group B2-7 | DITU3934 System Development Workshop (2026/2027)**
-**DITM 2123 Web Programming**
+**DITU3934 System Development Workshop | DITM 2123 Web Programming | 2026/2027**
 
 ## Team Members & Roles
 - **Izz Syaddad Razin (D032510204)** — Project Manager & Security Lead
