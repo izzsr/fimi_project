@@ -1,5 +1,5 @@
 /**
- * FiMi (FitMind) - Client-Side DOM Validation & Interactions
+ * FiMi (FitMind) - Client-Side DOM Validation & M3E Interactions
  * Compatible with jQuery 4.0.0
  */
 (function ($) {
@@ -17,14 +17,46 @@
         $box.addClass('is-hidden');
     }
 
+    function applyTheme(theme) {
+        const nextTheme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', nextTheme);
+
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+            metaTheme.setAttribute('content', nextTheme === 'dark' ? '#0d121d' : '#1a56db');
+        }
+
+        const $btn = $('#themeToggleBtn');
+        if ($btn.length) {
+            $btn.attr('aria-label', nextTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+            $btn.attr('aria-pressed', nextTheme === 'dark' ? 'true' : 'false');
+        }
+    }
+
     $(function () {
+        /* 0. M3E Light / Dark Theme Toggle */
+        applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+
+        $(document).on('click', '#themeToggleBtn', function () {
+            const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            const next = current === 'dark' ? 'light' : 'dark';
+            applyTheme(next);
+            try {
+                localStorage.setItem('fimi-theme', next);
+            } catch (err) {
+                /* ignore storage restrictions */
+            }
+        });
+
         /* 1. Password Visibility Toggle */
         $(document).on('click', '.toggle-password', function () {
-            const targetSelector = $(this).data('target');
+            const $btn = $(this);
+            const targetSelector = $btn.data('target');
             const $input = $(targetSelector);
             if ($input.length) {
-                const nextType = $input.attr('type') === 'password' ? 'text' : 'password';
-                $input.attr('type', nextType);
+                const isMasked = $input.attr('type') === 'password';
+                $input.attr('type', isMasked ? 'text' : 'password');
+                $btn.attr('aria-pressed', isMasked ? 'true' : 'false');
             }
         });
 
@@ -163,12 +195,18 @@
         /* 5. Student Revision Notes Full-Text Reader (student/view_notes.php) */
         if ($('#notesDirectoryGrid').length) {
             $(document).on('click', '.toggle-note-btn', function () {
-                const $card = $(this).closest('.note-card');
+                const $btn = $(this);
+                const $card = $btn.closest('.note-card');
+                const $previewBox = $card.find('.note-preview-box');
                 const $fullBody = $card.find('.note-full-body');
-                const isHidden = $fullBody.hasClass('is-hidden');
+                const shouldExpand = $fullBody.hasClass('is-hidden');
 
-                $fullBody.toggleClass('is-hidden');
-                $(this).find('span').last().text(isHidden ? 'Hide Full Modular Note' : 'Read Full Modular Note');
+                $fullBody.toggleClass('is-hidden', !shouldExpand);
+                $previewBox.toggleClass('is-hidden', shouldExpand);
+
+                $btn.attr('aria-expanded', shouldExpand ? 'true' : 'false');
+                $btn.find('span').first().html(shouldExpand ? '&uarr;' : '&rarr;');
+                $btn.find('span').last().text(shouldExpand ? 'Hide Full Modular Note' : 'Read Full Modular Note');
             });
         }
 
@@ -211,7 +249,7 @@
 
                     const $firstUnanswered = $quizForm.find('.quiz-question-card.is-invalid').first();
                     if ($firstUnanswered.length) {
-                        $('html, body').animate({ scrollTop: $firstUnanswered.offset().top - 90 }, 250);
+                        $('html, body').animate({ scrollTop: $firstUnanswered.offset().top - 96 }, 250);
                     }
                 } else {
                     clearError($quizAlert, $quizAlertText);

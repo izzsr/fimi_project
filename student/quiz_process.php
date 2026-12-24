@@ -84,12 +84,12 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="rationale-card-head">
                             <strong>Q<?php echo (int) $res['display_num']; ?> Result</strong>
                             <?php if ($res['is_correct']): ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Correct">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Correct">
                                     <circle cx="12" cy="12" r="10"></circle>
                                     <polyline points="9 12 11 14 15 10"></polyline>
                                 </svg>
                             <?php else: ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Incorrect">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Incorrect">
                                     <circle cx="12" cy="12" r="10"></circle>
                                     <line x1="15" y1="9" x2="9" y2="15"></line>
                                     <line x1="9" y1="9" x2="15" y2="15"></line>

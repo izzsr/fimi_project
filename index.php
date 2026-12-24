@@ -105,7 +105,7 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="hero-visual-card">
                     <div class="hero-visual-top">
                         <span class="badge-pill"><?php echo e($featured_subject['subject_name'] ?? 'Business & Commerce'); ?></span>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d63ed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
                         </svg>
                     </div>
