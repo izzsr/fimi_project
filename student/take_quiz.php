@@ -5,15 +5,23 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+/** @var string|null $db_error */
+$db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
+
 $page_title = 'Interactive Assessment Arena | FiMi (FitMind)';
 $page_layout = 'student';
 $active_nav = 'quizzes';
 
 $csrf_token = fimi_csrf_token();
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$error_banner = (($_GET['error'] ?? '') === 'invalid_submission')
-    ? 'Please select valid answers and submit the quiz form directly.'
-    : '';
+$error_banner = match ($_GET['error'] ?? '') {
+    'incomplete_quiz' => 'Please answer all active questions (options A–D) before submitting your quiz attempt.',
+    'tampered_submission' => 'The quiz question pool changed or your submission was incomplete. Please try again.',
+    'invalid_submission' => 'Please select valid answers and submit the quiz form directly.',
+    default => '',
+};
 
 $subjects = [];
 $active_subject = null;

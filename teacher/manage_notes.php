@@ -5,6 +5,11 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+/** @var string|null $db_error */
+$db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
+
 $page_title = 'Manage Revision Notes | Teacher Workstation';
 $page_layout = 'teacher';
 
@@ -21,24 +26,37 @@ $flash_success = match ($_GET['status'] ?? '') {
 $flash_error = '';
 
 $subjects = [];
+$active_subject_ids = [];
 $notes_list = [];
 $editing_note = null;
+$edit_id_on_error = 0;
+$posted_action = '';
 
 if ($pdo instanceof PDO) {
+    try {
+        $subjects = fimi_get_active_subjects($pdo, false);
+        $active_subject_ids = array_map(static fn(array $s): int => (int) $s['subject_id'], $subjects);
+    } catch (Throwable $e) {
+        error_log('[FiMi Load Subjects Error] ' . $e->getMessage());
+        $flash_error = 'Unable to load active subject modules.';
+    }
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $action = $_POST['action'] ?? '';
+        $posted_action = $_POST['action'] ?? '';
 
         if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
             $flash_error = 'Invalid security token. Please refresh and try again.';
         } else {
             try {
-                if ($action === 'create') {
+                if ($posted_action === 'create') {
                     $subject_id = (int) ($_POST['subject_id'] ?? 0);
                     $topic_title = trim($_POST['topic_title'] ?? '');
                     $content = trim($_POST['content'] ?? '');
 
-                    if ($subject_id <= 0 || $topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
-                        $flash_error = 'Please select a subject and complete both Topic Title and Revision Content.';
+                    if ($subject_id <= 0 || !in_array($subject_id, $active_subject_ids, true)) {
+                        $flash_error = 'Please select a valid active subject module.';
+                    } elseif ($topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
+                        $flash_error = 'Please complete both Topic Title (max 200 characters) and Revision Content.';
                     } else {
                         $ins = $pdo->prepare(
                             'INSERT INTO revision_note (subject_id, user_id, topic_title, content, is_active)
@@ -55,32 +73,51 @@ if ($pdo instanceof PDO) {
                         header('Location: manage_notes.php?status=created');
                         exit;
                     }
-                } elseif ($action === 'update') {
+                } elseif ($posted_action === 'update') {
                     $note_id = (int) ($_POST['note_id'] ?? 0);
                     $subject_id = (int) ($_POST['subject_id'] ?? 0);
                     $topic_title = trim($_POST['topic_title'] ?? '');
                     $content = trim($_POST['content'] ?? '');
+                    $edit_id_on_error = $note_id;
 
-                    if ($note_id <= 0 || $subject_id <= 0 || $topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
-                        $flash_error = 'All note fields are required when updating.';
+                    if ($note_id <= 0) {
+                        $flash_error = 'Invalid revision note selected for update.';
+                    } elseif ($subject_id <= 0 || !in_array($subject_id, $active_subject_ids, true)) {
+                        $flash_error = 'Please select a valid active subject module.';
+                    } elseif ($topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
+                        $flash_error = 'All note fields are required when updating (title max 200 characters).';
                     } else {
-                        $upd = $pdo->prepare(
-                            'UPDATE revision_note
-                             SET subject_id = :sid, topic_title = :title, content = :content
-                             WHERE note_id = :nid AND user_id = :uid AND is_active = 1'
+                        // Verify ownership and active status before updating (prevents false audit log / IDOR)
+                        $own_stmt = $pdo->prepare(
+                            'SELECT note_id FROM revision_note
+                             WHERE note_id = :nid AND user_id = :uid AND is_active = 1
+                             LIMIT 1'
                         );
-                        $upd->execute([
-                            ':sid' => $subject_id,
-                            ':title' => $topic_title,
-                            ':content' => $content,
-                            ':nid' => $note_id,
-                            ':uid' => $teacher_id,
-                        ]);
-                        fimi_audit_log($pdo, $teacher_id, 'NOTE_UPDATE', 'revision_note:' . fimi_format_code('NT', $note_id));
-                        header('Location: manage_notes.php?status=updated');
-                        exit;
+                        $own_stmt->execute([':nid' => $note_id, ':uid' => $teacher_id]);
+
+                        if (!$own_stmt->fetch(PDO::FETCH_ASSOC)) {
+                            fimi_audit_log($pdo, $teacher_id, 'NOTE_UPDATE_DENIED', 'revision_note:' . fimi_format_code('NT', $note_id));
+                            $flash_error = 'Unable to update note (not found or owned by another teacher).';
+                            $edit_id_on_error = 0;
+                        } else {
+                            $upd = $pdo->prepare(
+                                'UPDATE revision_note
+                                 SET subject_id = :sid, topic_title = :title, content = :content
+                                 WHERE note_id = :nid AND user_id = :uid AND is_active = 1'
+                            );
+                            $upd->execute([
+                                ':sid' => $subject_id,
+                                ':title' => $topic_title,
+                                ':content' => $content,
+                                ':nid' => $note_id,
+                                ':uid' => $teacher_id,
+                            ]);
+                            fimi_audit_log($pdo, $teacher_id, 'NOTE_UPDATE', 'revision_note:' . fimi_format_code('NT', $note_id));
+                            header('Location: manage_notes.php?status=updated');
+                            exit;
+                        }
                     }
-                } elseif ($action === 'archive') {
+                } elseif ($posted_action === 'archive') {
                     $note_id = (int) ($_POST['note_id'] ?? 0);
 
                     if ($note_id > 0) {
@@ -107,8 +144,6 @@ if ($pdo instanceof PDO) {
     }
 
     try {
-        $subjects = fimi_get_active_subjects($pdo, false);
-
         $inv_stmt = $pdo->query(
             'SELECT rn.note_id, rn.user_id, rn.topic_title, rn.date_posted, s.subject_name, u.full_name AS author_name
              FROM revision_note rn
@@ -119,21 +154,19 @@ if ($pdo instanceof PDO) {
         );
         $notes_list = $inv_stmt ? $inv_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
-        if (isset($_GET['edit_id'])) {
-            $edit_id = (int) $_GET['edit_id'];
-            if ($edit_id > 0) {
-                $ed_stmt = $pdo->prepare(
-                    'SELECT note_id, subject_id, topic_title, content
-                     FROM revision_note
-                     WHERE note_id = :nid AND user_id = :uid AND is_active = 1
-                     LIMIT 1'
-                );
-                $ed_stmt->execute([':nid' => $edit_id, ':uid' => $teacher_id]);
-                $editing_note = $ed_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        $edit_id = $edit_id_on_error > 0 ? $edit_id_on_error : (isset($_GET['edit_id']) ? (int) $_GET['edit_id'] : 0);
+        if ($edit_id > 0) {
+            $ed_stmt = $pdo->prepare(
+                'SELECT note_id, subject_id, topic_title, content
+                 FROM revision_note
+                 WHERE note_id = :nid AND user_id = :uid AND is_active = 1
+                 LIMIT 1'
+            );
+            $ed_stmt->execute([':nid' => $edit_id, ':uid' => $teacher_id]);
+            $editing_note = $ed_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
-                if (!$editing_note) {
-                    $flash_error = 'You can only edit revision notes authored under your own account.';
-                }
+            if (!$editing_note && isset($_GET['edit_id'])) {
+                $flash_error = 'You can only edit revision notes authored under your own account.';
             }
         }
     } catch (Throwable $e) {
@@ -144,9 +177,21 @@ if ($pdo instanceof PDO) {
     $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
-$form_subject_id = $editing_note ? (int) $editing_note['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
-$form_topic_title = $editing_note ? $editing_note['topic_title'] : trim($_POST['topic_title'] ?? '');
-$form_content = $editing_note ? $editing_note['content'] : trim($_POST['content'] ?? '');
+$use_post_values = (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && $flash_error !== ''
+    && in_array($posted_action, ['create', 'update'], true)
+);
+
+if ($use_post_values) {
+    $form_subject_id = (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
+    $form_topic_title = trim($_POST['topic_title'] ?? '');
+    $form_content = trim($_POST['content'] ?? '');
+} else {
+    $form_subject_id = $editing_note ? (int) $editing_note['subject_id'] : (int) ($subjects[0]['subject_id'] ?? 0);
+    $form_topic_title = $editing_note ? $editing_note['topic_title'] : '';
+    $form_content = $editing_note ? $editing_note['content'] : '';
+}
 
 require_once __DIR__ . '/../includes/header.php';
 ?>

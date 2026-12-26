@@ -11,20 +11,19 @@ if (fimi_is_logged_in()) {
 }
 
 $csrf_token = fimi_csrf_token();
-$page_title = 'Account Registration | FiMi (FitMind)';
+$page_title = 'Student Registration | FiMi (FitMind)';
 $page_layout = 'auth';
 
 $errors = [];
 $full_name = '';
 $email = '';
-$role = 'Student';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $full_name = trim($_POST['full_name'] ?? '');
     $email = trim($_POST['email'] ?? '');
-    $role = $_POST['role'] ?? 'Student';
     $password = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
+    $assigned_role = 'Student'; // Least-privilege: public registration cannot grant Teacher role
     $db_handle = $pdo ?? ($conn ?? null);
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
@@ -33,8 +32,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = '[!] Please enter your full name (2 to 100 characters).';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 100) {
         $errors[] = '[!] Please enter a valid email address.';
-    } elseif (!in_array($role, ['Student', 'Teacher'], true)) {
-        $errors[] = '[!] Please select a valid account role.';
     } elseif (strlen($password) < 8 || $password !== $confirm_password) {
         $errors[] = '[!] Password must be >= 8 characters and match confirmation.';
     } elseif (!$db_handle) {
@@ -52,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':name' => $full_name,
                     ':email' => $email,
                     ':hash' => $password_hash,
-                    ':role' => $role,
+                    ':role' => $assigned_role,
                 ]);
                 $new_uid = (int) $db_handle->lastInsertId();
             } elseif ($db_handle instanceof mysqli) {
@@ -60,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'INSERT INTO user (full_name, email, password_hash, role, is_active)
                      VALUES (?, ?, ?, ?, 1)'
                 );
-                $ins->bind_param('ssss', $full_name, $email, $password_hash, $role);
+                $ins->bind_param('ssss', $full_name, $email, $password_hash, $assigned_role);
                 $ins->execute();
                 $new_uid = (int) $db_handle->insert_id;
                 $ins->close();
@@ -103,9 +100,9 @@ require_once __DIR__ . '/includes/header.php';
                 </svg>
             </div>
 
-            <h1 class="auth-card-title">Account Registration</h1>
+            <h1 class="auth-card-title">Student Registration</h1>
             <div class="auth-title-bar" aria-hidden="true"></div>
-            <p class="auth-subtitle">Your next chapter of learning starts here.</p>
+            <p class="auth-subtitle">Create your student revision account. Teacher accounts are provisioned by the administrator.</p>
 
             <form id="registerForm" action="register.php" method="POST" novalidate>
                 <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
@@ -136,26 +133,6 @@ require_once __DIR__ . '/includes/header.php';
                         autocomplete="email"
                         value="<?php echo e($email); ?>"
                         required>
-                </div>
-
-                <div class="form-group">
-                    <span class="form-label">Account Role</span>
-                    <div class="role-selector-grid">
-                        <label class="role-option">
-                            <input type="radio" name="role" value="Student" <?php echo $role === 'Student' ? 'checked' : ''; ?>>
-                            <span class="role-card">
-                                <span class="role-radio-dot" aria-hidden="true"></span>
-                                <span>Student</span>
-                            </span>
-                        </label>
-                        <label class="role-option">
-                            <input type="radio" name="role" value="Teacher" <?php echo $role === 'Teacher' ? 'checked' : ''; ?>>
-                            <span class="role-card">
-                                <span class="role-radio-dot" aria-hidden="true"></span>
-                                <span>Teacher</span>
-                            </span>
-                        </label>
-                    </div>
                 </div>
 
                 <div class="form-group">
@@ -219,7 +196,7 @@ require_once __DIR__ . '/includes/header.php';
                     <span id="registerErrorText"><?php echo e($error_msg); ?></span>
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-lg btn-block">Create Account</button>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">Create Student Account</button>
             </form>
 
             <p class="auth-footer-link">

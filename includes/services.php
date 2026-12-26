@@ -44,10 +44,10 @@ function fimi_get_platform_stats(PDO $pdo): array
     )->fetch(PDO::FETCH_ASSOC);
 
     return [
-        'students'  => (int) ($row['students'] ?? 0),
-        'notes'     => (int) ($row['notes'] ?? 0),
+        'students' => (int) ($row['students'] ?? 0),
+        'notes' => (int) ($row['notes'] ?? 0),
         'questions' => (int) ($row['questions'] ?? 0),
-        'attempts'  => (int) ($row['attempts'] ?? 0),
+        'attempts' => (int) ($row['attempts'] ?? 0),
     ];
 }
 
@@ -58,10 +58,10 @@ function fimi_save_inquiry(PDO $pdo, ?int $user_id, string $name, string $email,
          VALUES (:uid, :name, :email, :msg)'
     );
     $stmt->execute([
-        ':uid'   => $user_id,
-        ':name'  => $name,
+        ':uid' => $user_id,
+        ':name' => $name,
         ':email' => $email,
-        ':msg'   => $message,
+        ':msg' => $message,
     ]);
     $new_id = (int) $pdo->lastInsertId();
     fimi_audit_log($pdo, $user_id, 'INQUIRY_SUBMIT', 'inquiry:' . $new_id);
@@ -70,6 +70,7 @@ function fimi_save_inquiry(PDO $pdo, ?int $user_id, string $name, string $email,
 
 function fimi_search_notes(PDO $pdo, int $subject_id = 0, string $keyword = ''): array
 {
+    $keyword = mb_substr(trim($keyword), 0, 100);
     $sql = 'SELECT rn.note_id, rn.subject_id, rn.topic_title, rn.content, rn.date_posted,
                    s.subject_name, u.full_name AS author_name
             FROM revision_note rn
@@ -116,7 +117,7 @@ function fimi_get_student_metrics(PDO $pdo, int $student_id): array
 
     return [
         'total_attempts' => (int) ($row['total_attempts'] ?? 0),
-        'avg_score'      => (float) ($row['avg_score'] ?? 0.0),
+        'avg_score' => (float) ($row['avg_score'] ?? 0.0),
         'active_modules' => $mod_count,
     ];
 }
@@ -158,57 +159,60 @@ function fimi_grade_and_record_attempt(
     $subject = $subj_stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$subject) {
-        throw new InvalidArgumentException('Invalid or inactive subject.');
+        throw new InvalidArgumentException('invalid_submission');
     }
 
-    $clean_qids = array_values(array_unique(array_filter(array_map('intval', $question_ids), static fn(int $id): bool => $id > 0)));
-
-    if (!empty($clean_qids)) {
-        $placeholders = implode(',', array_fill(0, count($clean_qids), '?'));
-        $q_stmt = $pdo->prepare(
-            "SELECT question_id, question_text, correct_option, explanation
-             FROM quiz_question
-             WHERE subject_id = ? AND is_active = 1 AND question_id IN ({$placeholders})
-             ORDER BY question_id ASC"
-        );
-        $q_stmt->execute(array_merge([$subject_id], $clean_qids));
-    } else {
-        $q_stmt = $pdo->prepare(
-            'SELECT question_id, question_text, correct_option, explanation
-             FROM quiz_question
-             WHERE subject_id = :sid AND is_active = 1
-             ORDER BY question_id ASC'
-        );
-        $q_stmt->execute([':sid' => $subject_id]);
-    }
-
+    // Always load the authoritative active question pool from DB (never trust client question_ids[])
+    $q_stmt = $pdo->prepare(
+        'SELECT question_id, question_text, correct_option, explanation
+         FROM quiz_question
+         WHERE subject_id = :sid AND is_active = 1
+         ORDER BY question_id ASC'
+    );
+    $q_stmt->execute([':sid' => $subject_id]);
     $questions = $q_stmt->fetchAll(PDO::FETCH_ASSOC);
-    $total_q   = count($questions);
+    $total_q = count($questions);
 
     if ($total_q === 0) {
         throw new RuntimeException('No active questions available for this subject.');
     }
 
+    // Reject cherry-picked or stale question_ids[] lists
+    $clean_qids = array_values(array_unique(array_filter(
+        array_map('intval', $question_ids),
+        static fn(int $id): bool => $id > 0
+    )));
+    sort($clean_qids);
+    $expected_qids = array_map(static fn(array $q): int => (int) $q['question_id'], $questions);
+    sort($expected_qids);
+
+    if (!empty($clean_qids) && $clean_qids !== $expected_qids) {
+        throw new InvalidArgumentException('tampered_submission');
+    }
+
     $correct_count = 0;
-    $results       = [];
+    $results = [];
 
     foreach ($questions as $idx => $item) {
-        $qid         = (int) $item['question_id'];
+        $qid = (int) $item['question_id'];
         $student_ans = strtoupper(trim((string) ($raw_answers[$qid] ?? '')));
+
+        // Server-side enforcement: every active question must have a valid A-D answer
         if (!in_array($student_ans, ['A', 'B', 'C', 'D'], true)) {
-            $student_ans = 'None';
+            throw new InvalidArgumentException('incomplete_quiz');
         }
+
         $is_correct = ($student_ans === $item['correct_option']);
         if ($is_correct) {
             $correct_count++;
         }
         $results[] = [
-            'display_num'    => $idx + 1,
-            'question_text'  => $item['question_text'],
+            'display_num' => $idx + 1,
+            'question_text' => $item['question_text'],
             'student_answer' => $student_ans,
             'correct_option' => $item['correct_option'],
-            'is_correct'     => $is_correct,
-            'explanation'    => $item['explanation'],
+            'is_correct' => $is_correct,
+            'explanation' => $item['explanation'],
         ];
     }
 
@@ -223,25 +227,26 @@ function fimi_grade_and_record_attempt(
         $ins->execute([
             ':uid' => $student_id,
             ':sid' => $subject_id,
-            ':tq'  => $total_q,
-            ':cc'  => $correct_count,
+            ':tq' => $total_q,
+            ':cc' => $correct_count,
             ':pct' => $score_percentage,
         ]);
 
-        $attempt_id   = (int) $pdo->lastInsertId();
+        $attempt_id = (int) $pdo->lastInsertId();
         $attempt_code = fimi_format_code('AT', $attempt_id);
         fimi_audit_log($pdo, $student_id, 'QUIZ_SUBMIT', 'quiz_attempt:' . $attempt_code);
         $pdo->commit();
 
         return [
-            'attempt_id'       => $attempt_id,
-            'attempt_code'     => $attempt_code,
-            'subject_id'       => $subject_id,
-            'subject_name'     => $subject['subject_name'],
-            'total_question'   => $total_q,
-            'correct_count'    => $correct_count,
+            'attempt_id' => $attempt_id,
+            'user_id' => $student_id,
+            'attempt_code' => $attempt_code,
+            'subject_id' => $subject_id,
+            'subject_name' => $subject['subject_name'],
+            'total_question' => $total_q,
+            'correct_count' => $correct_count,
             'score_percentage' => $score_percentage,
-            'results'          => $results,
+            'results' => $results,
         ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
@@ -253,6 +258,7 @@ function fimi_grade_and_record_attempt(
 
 function fimi_count_cohort_logs(PDO $pdo, int $subject_id = 0, string $status = 'all', string $keyword = ''): int
 {
+    $keyword = mb_substr(trim($keyword), 0, 100);
     $sql = 'SELECT COUNT(*)
             FROM quiz_attempt qa
             INNER JOIN user u ON u.user_id = qa.user_id
@@ -286,6 +292,7 @@ function fimi_get_cohort_logs(
     int $limit = 10,
     int $offset = 0
 ): array {
+    $keyword = mb_substr(trim($keyword), 0, 100);
     $sql = 'SELECT qa.attempt_id, qa.total_question, qa.correct_count, qa.score_percentage, qa.attempt_date,
                    u.user_id AS student_uid, u.full_name AS student_name, s.subject_name
             FROM quiz_attempt qa

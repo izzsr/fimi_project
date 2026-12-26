@@ -3,10 +3,21 @@ require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../database/seed.php';
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+$has_users = false;
+if ($pdo instanceof PDO) {
+    try {
+        $has_users = ((int) $pdo->query('SELECT COUNT(*) FROM user')->fetchColumn()) > 0;
+    } catch (Throwable $e) {
+        $has_users = false;
+    }
 }
 
+// Restrict diagnostics & seeding to Teacher role once accounts exist or outside localhost
+if ($has_users || !$is_local) {
+    fimi_require_auth('Teacher');
+}
+
+$csrf_token = fimi_csrf_token();
 $page_title = 'Database Health & Schema Status | FiMi (FitMind)';
 $page_layout = (fimi_current_role() === 'Teacher') ? 'teacher' : 'public';
 
@@ -14,14 +25,14 @@ $seed_message = '';
 $seed_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_seed'])) {
-    $submitted_csrf = $_POST['csrf_token'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'], $submitted_csrf)) {
+    if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
         $seed_error = 'Invalid security token. Please refresh and try again.';
-    } elseif (!$pdo instanceof PDO) {
+    } elseif (!($pdo instanceof PDO)) {
         $seed_error = 'Cannot run seeder: database connection is offline.';
     } else {
         try {
             $counts = fimi_run_seed($pdo);
+            fimi_audit_log($pdo, fimi_current_user_id() > 0 ? fimi_current_user_id() : null, 'DB_SEED', 'database:' . $db_name);
             $seed_message = sprintf(
                 'Seed complete — Added %d user(s), %d subject(s), %d note(s), %d question(s), %d attempt(s), %d inquiry.',
                 $counts['users'],
@@ -32,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_seed'])) {
                 $counts['inquiries']
             );
         } catch (Throwable $e) {
+            error_log('[FiMi Seed Error] ' . $e->getMessage());
             $seed_error = 'Seed failed: ensure database/fimi_db.sql has been imported first.';
         }
     }
@@ -88,13 +100,13 @@ require_once __DIR__ . '/../includes/header.php';
 
         <?php if ($seed_message !== ''): ?>
             <div class="alert alert-success" role="status">
-                <span><?php echo htmlspecialchars($seed_message, ENT_QUOTES, 'UTF-8'); ?></span>
+                <span><?php echo e($seed_message); ?></span>
             </div>
         <?php endif; ?>
 
         <?php if ($seed_error !== ''): ?>
             <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($seed_error, ENT_QUOTES, 'UTF-8'); ?></span>
+                <span><?php echo e($seed_error); ?></span>
             </div>
         <?php endif; ?>
 
@@ -102,18 +114,18 @@ require_once __DIR__ . '/../includes/header.php';
             <article class="kpi-box <?php echo ($pdo instanceof PDO) ? 'kpi-box--success' : 'kpi-box--danger'; ?>">
                 <span class="kpi-label">PDO Connection</span>
                 <div class="kpi-value"><?php echo ($pdo instanceof PDO) ? 'ONLINE' : 'OFFLINE'; ?></div>
-                <span class="kpi-sub"><?php echo htmlspecialchars($db_error ?: 'ERRMODE_EXCEPTION active', ENT_QUOTES, 'UTF-8'); ?></span>
+                <span class="kpi-sub"><?php echo e($db_error ?: 'ERRMODE_EXCEPTION active'); ?></span>
             </article>
 
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">Target Database</span>
-                <div class="kpi-value kpi-value--compact"><?php echo htmlspecialchars($db_name, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="kpi-value kpi-value--compact"><?php echo e($db_name); ?></div>
                 <span class="kpi-sub">Charset: utf8mb4</span>
             </article>
 
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">DBMS Engine</span>
-                <div class="kpi-value kpi-value--compact"><?php echo htmlspecialchars($server_version, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="kpi-value kpi-value--compact"><?php echo e($server_version); ?></div>
                 <span class="kpi-sub">InnoDB Referential Integrity</span>
             </article>
 
@@ -131,7 +143,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="inventory-card-head">
                 <h2>Live Table Inspection</h2>
                 <form action="db_status.php" method="POST">
-                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                     <button type="submit" name="run_seed" value="1" class="btn btn-primary" <?php echo !($pdo instanceof PDO) ? 'disabled' : ''; ?>>
                         Initialize / Seed Sample Data
                     </button>
@@ -151,7 +163,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($table_statuses as $tbl): ?>
                                 <tr>
-                                    <td data-label="Table Name"><code><?php echo htmlspecialchars($tbl['name'], ENT_QUOTES, 'UTF-8'); ?></code></td>
+                                    <td data-label="Table Name"><code><?php echo e($tbl['name']); ?></code></td>
                                     <td data-label="Schema Status">
                                         <?php if ($tbl['exists']): ?>
                                             <span class="badge-pill badge-pill--success">Present (InnoDB)</span>

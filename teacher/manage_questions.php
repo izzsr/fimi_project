@@ -5,6 +5,11 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+/** @var string|null $db_error */
+$db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
+
 $page_title = 'Manage Question Bank | Teacher Workstation';
 $page_layout = 'teacher';
 
@@ -21,18 +26,29 @@ $flash_success = match ($_GET['status'] ?? '') {
 $flash_error = '';
 
 $subjects = [];
+$active_subject_ids = [];
 $questions_list = [];
 $editing_question = null;
+$edit_id_on_error = 0;
+$posted_action = '';
 
 if ($pdo instanceof PDO) {
+    try {
+        $subjects = fimi_get_active_subjects($pdo, false);
+        $active_subject_ids = array_map(static fn(array $s): int => (int) $s['subject_id'], $subjects);
+    } catch (Throwable $e) {
+        error_log('[FiMi Load Subjects Error] ' . $e->getMessage());
+        $flash_error = 'Unable to load active subject modules.';
+    }
+
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $action = $_POST['action'] ?? '';
+        $posted_action = $_POST['action'] ?? '';
 
         if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
             $flash_error = 'Invalid security token. Please refresh and try again.';
         } else {
             try {
-                if ($action === 'create' || $action === 'update') {
+                if ($posted_action === 'create' || $posted_action === 'update') {
                     $question_id = (int) ($_POST['question_id'] ?? 0);
                     $subject_id = (int) ($_POST['subject_id'] ?? 0);
                     $question_text = trim($_POST['question_text'] ?? '');
@@ -43,15 +59,27 @@ if ($pdo instanceof PDO) {
                     $correct_option = strtoupper(trim($_POST['correct_option'] ?? ''));
                     $explanation = trim($_POST['explanation'] ?? '');
 
-                    if (
-                        $subject_id <= 0 ||
+                    if ($posted_action === 'update') {
+                        $edit_id_on_error = $question_id;
+                    }
+
+                    if ($subject_id <= 0 || !in_array($subject_id, $active_subject_ids, true)) {
+                        $flash_error = 'Please select a valid active subject module.';
+                    } elseif (
                         $question_text === '' ||
                         $option_a === '' || $option_b === '' || $option_c === '' || $option_d === '' ||
                         !in_array($correct_option, ['A', 'B', 'C', 'D'], true) ||
                         $explanation === ''
                     ) {
                         $flash_error = 'Please complete the question text, all four options (A-D), the correct answer key, and the explanatory rationale.';
-                    } elseif ($action === 'create') {
+                    } elseif (
+                        mb_strlen($option_a) > 255 ||
+                        mb_strlen($option_b) > 255 ||
+                        mb_strlen($option_c) > 255 ||
+                        mb_strlen($option_d) > 255
+                    ) {
+                        $flash_error = 'Each answer option (A-D) must not exceed 255 characters.';
+                    } elseif ($posted_action === 'create') {
                         $ins = $pdo->prepare(
                             'INSERT INTO quiz_question
                              (subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, is_active)
@@ -71,30 +99,45 @@ if ($pdo instanceof PDO) {
                         fimi_audit_log($pdo, $teacher_id, 'QUESTION_CREATE', 'quiz_question:' . fimi_format_code('Q', $new_id));
                         header('Location: manage_questions.php?status=created');
                         exit;
-                    } elseif ($action === 'update' && $question_id > 0) {
-                        $upd = $pdo->prepare(
-                            'UPDATE quiz_question
-                             SET subject_id = :sid, question_text = :qt,
-                                 option_a = :oa, option_b = :ob, option_c = :oc, option_d = :od,
-                                 correct_option = :co, explanation = :exp
-                             WHERE question_id = :qid AND is_active = 1'
-                        );
-                        $upd->execute([
-                            ':sid' => $subject_id,
-                            ':qt' => $question_text,
-                            ':oa' => $option_a,
-                            ':ob' => $option_b,
-                            ':oc' => $option_c,
-                            ':od' => $option_d,
-                            ':co' => $correct_option,
-                            ':exp' => $explanation,
-                            ':qid' => $question_id,
-                        ]);
-                        fimi_audit_log($pdo, $teacher_id, 'QUESTION_UPDATE', 'quiz_question:' . fimi_format_code('Q', $question_id));
-                        header('Location: manage_questions.php?status=updated');
-                        exit;
+                    } elseif ($posted_action === 'update') {
+                        if ($question_id <= 0) {
+                            $flash_error = 'Invalid question selected for update.';
+                        } else {
+                            // Verify active row exists before updating & auditing
+                            $exists_stmt = $pdo->prepare(
+                                'SELECT question_id FROM quiz_question WHERE question_id = :qid AND is_active = 1 LIMIT 1'
+                            );
+                            $exists_stmt->execute([':qid' => $question_id]);
+
+                            if (!$exists_stmt->fetch(PDO::FETCH_ASSOC)) {
+                                $flash_error = 'Question not found or already archived.';
+                                $edit_id_on_error = 0;
+                            } else {
+                                $upd = $pdo->prepare(
+                                    'UPDATE quiz_question
+                                     SET subject_id = :sid, question_text = :qt,
+                                         option_a = :oa, option_b = :ob, option_c = :oc, option_d = :od,
+                                         correct_option = :co, explanation = :exp
+                                     WHERE question_id = :qid AND is_active = 1'
+                                );
+                                $upd->execute([
+                                    ':sid' => $subject_id,
+                                    ':qt' => $question_text,
+                                    ':oa' => $option_a,
+                                    ':ob' => $option_b,
+                                    ':oc' => $option_c,
+                                    ':od' => $option_d,
+                                    ':co' => $correct_option,
+                                    ':exp' => $explanation,
+                                    ':qid' => $question_id,
+                                ]);
+                                fimi_audit_log($pdo, $teacher_id, 'QUESTION_UPDATE', 'quiz_question:' . fimi_format_code('Q', $question_id));
+                                header('Location: manage_questions.php?status=updated');
+                                exit;
+                            }
+                        }
                     }
-                } elseif ($action === 'archive') {
+                } elseif ($posted_action === 'archive') {
                     $question_id = (int) ($_POST['question_id'] ?? 0);
                     if ($question_id > 0) {
                         $arch = $pdo->prepare(
@@ -120,8 +163,6 @@ if ($pdo instanceof PDO) {
     }
 
     try {
-        $subjects = fimi_get_active_subjects($pdo, false);
-
         $inv_stmt = $pdo->query(
             'SELECT qq.question_id, qq.question_text, qq.correct_option, s.subject_name
              FROM quiz_question qq
@@ -131,18 +172,16 @@ if ($pdo instanceof PDO) {
         );
         $questions_list = $inv_stmt ? $inv_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
 
-        if (isset($_GET['edit_id'])) {
-            $edit_id = (int) $_GET['edit_id'];
-            if ($edit_id > 0) {
-                $ed_stmt = $pdo->prepare(
-                    'SELECT question_id, subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation
-                     FROM quiz_question
-                     WHERE question_id = :qid AND is_active = 1
-                     LIMIT 1'
-                );
-                $ed_stmt->execute([':qid' => $edit_id]);
-                $editing_question = $ed_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-            }
+        $edit_id = $edit_id_on_error > 0 ? $edit_id_on_error : (isset($_GET['edit_id']) ? (int) $_GET['edit_id'] : 0);
+        if ($edit_id > 0) {
+            $ed_stmt = $pdo->prepare(
+                'SELECT question_id, subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation
+                 FROM quiz_question
+                 WHERE question_id = :qid AND is_active = 1
+                 LIMIT 1'
+            );
+            $ed_stmt->execute([':qid' => $edit_id]);
+            $editing_question = $ed_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
         }
     } catch (Throwable $e) {
         error_log('[FiMi Load Questions Error] ' . $e->getMessage());
@@ -152,16 +191,35 @@ if ($pdo instanceof PDO) {
     $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
-$form_subject_id = $editing_question ? (int) $editing_question['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
-$form_question_text = $editing_question ? $editing_question['question_text'] : trim($_POST['question_text'] ?? '');
-$form_options = [
-    'A' => $editing_question ? $editing_question['option_a'] : trim($_POST['option_a'] ?? ''),
-    'B' => $editing_question ? $editing_question['option_b'] : trim($_POST['option_b'] ?? ''),
-    'C' => $editing_question ? $editing_question['option_c'] : trim($_POST['option_c'] ?? ''),
-    'D' => $editing_question ? $editing_question['option_d'] : trim($_POST['option_d'] ?? ''),
-];
-$form_correct = $editing_question ? $editing_question['correct_option'] : strtoupper(trim($_POST['correct_option'] ?? ''));
-$form_explanation = $editing_question ? $editing_question['explanation'] : trim($_POST['explanation'] ?? '');
+$use_post_values = (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && $flash_error !== ''
+    && in_array($posted_action, ['create', 'update'], true)
+);
+
+if ($use_post_values) {
+    $form_subject_id = (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
+    $form_question_text = trim($_POST['question_text'] ?? '');
+    $form_options = [
+        'A' => trim($_POST['option_a'] ?? ''),
+        'B' => trim($_POST['option_b'] ?? ''),
+        'C' => trim($_POST['option_c'] ?? ''),
+        'D' => trim($_POST['option_d'] ?? ''),
+    ];
+    $form_correct = strtoupper(trim($_POST['correct_option'] ?? ''));
+    $form_explanation = trim($_POST['explanation'] ?? '');
+} else {
+    $form_subject_id = $editing_question ? (int) $editing_question['subject_id'] : (int) ($subjects[0]['subject_id'] ?? 0);
+    $form_question_text = $editing_question ? $editing_question['question_text'] : '';
+    $form_options = [
+        'A' => $editing_question ? $editing_question['option_a'] : '',
+        'B' => $editing_question ? $editing_question['option_b'] : '',
+        'C' => $editing_question ? $editing_question['option_c'] : '',
+        'D' => $editing_question ? $editing_question['option_d'] : '',
+    ];
+    $form_correct = $editing_question ? $editing_question['correct_option'] : '';
+    $form_explanation = $editing_question ? $editing_question['explanation'] : '';
+}
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
