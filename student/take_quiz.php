@@ -5,19 +5,19 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Interactive Assessment Arena | FiMi (FitMind)';
+$page_title = 'Interactive Assessment Arena | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'quizzes';
+$active_nav = 'quizzes';
 
-$csrf_token          = fimi_csrf_token();
+$csrf_token = fimi_csrf_token();
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$error_banner        = (($_GET['error'] ?? '') === 'invalid_submission')
+$error_banner = (($_GET['error'] ?? '') === 'invalid_submission')
     ? 'Please select valid answers and submit the quiz form directly.'
     : '';
 
-$subjects         = [];
-$active_subject   = null;
-$questions        = [];
+$subjects = [];
+$active_subject = null;
+$questions = [];
 $subject_attempts = 0;
 
 if ($pdo instanceof PDO) {
@@ -32,7 +32,7 @@ if ($pdo instanceof PDO) {
                 }
             }
             if (!$active_subject) {
-                $active_subject      = $subjects[0];
+                $active_subject = $subjects[0];
                 $selected_subject_id = (int) $active_subject['subject_id'];
             }
 
@@ -115,8 +115,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php foreach ($questions as $idx => $q): ?>
                             <?php
                             $display_num = $idx + 1;
-                            $qid         = (int) $q['question_id'];
-                            $options     = [
+                            $qid = (int) $q['question_id'];
+                            $options = [
                                 'A' => $q['option_a'],
                                 'B' => $q['option_b'],
                                 'C' => $q['option_c'],
@@ -168,6 +168,28 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <div class="feedback-guide-card">
                     <h3>How Scoring Works</h3>
+
+                    <?php if ($total_q > 0): ?>
+                        <div class="m3-progress-wrap" aria-live="polite">
+                            <div class="m3-progress-meta">
+                                <span id="quizProgressText">0 / <?php echo $total_q; ?> answered</span>
+                                <span id="quizProgressPct">0%</span>
+                            </div>
+                            <div class="m3-progress-track">
+                                <div class="m3-progress-bar" id="quizProgressBar"></div>
+                            </div>
+                            <div class="quiz-jump-grid" aria-label="Jump to question">
+                                <?php for ($j = 1; $j <= $total_q; $j++): ?>
+                                    <button
+                                        type="button"
+                                        class="quiz-jump-chip"
+                                        data-jump-target="<?php echo $j; ?>"
+                                        aria-label="Jump to question <?php echo $j; ?>"><?php echo $j; ?></button>
+                                <?php endfor; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
                     <ul class="guide-list">
                         <li>All <?php echo $total_q; ?> multiple-choice question(s) must be answered before submission.</li>
                         <li>Scores are computed deterministically on the server (<code>(Correct / Total) &times; 100</code>).</li>
@@ -189,7 +211,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                     <?php endif; ?>
 
-                    <a href="view_notes.php?subject_id=<?php echo (int) $selected_subject_id; ?>" class="btn btn-outline btn-block" style="margin-top: 1rem;">
+                    <a href="view_notes.php?subject_id=<?php echo (int) $selected_subject_id; ?>" class="btn btn-outline btn-block mt-1">
                         Review Revision Notes First &rarr;
                     </a>
                 </div>

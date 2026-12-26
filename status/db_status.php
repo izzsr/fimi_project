@@ -7,11 +7,11 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$page_title  = 'Database Health & Schema Status | FiMi (FitMind)';
+$page_title = 'Database Health & Schema Status | FiMi (FitMind)';
 $page_layout = (fimi_current_role() === 'Teacher') ? 'teacher' : 'public';
 
 $seed_message = '';
-$seed_error   = '';
+$seed_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_seed'])) {
     $submitted_csrf = $_POST['csrf_token'] ?? '';
@@ -58,15 +58,15 @@ if ($pdo instanceof PDO) {
             try {
                 $row_count = (int) $pdo->query("SELECT COUNT(*) FROM `{$tbl}`")->fetchColumn();
                 $table_statuses[] = [
-                    'name'   => $tbl,
+                    'name' => $tbl,
                     'exists' => true,
-                    'count'  => $row_count,
+                    'count' => $row_count,
                 ];
             } catch (Throwable $e) {
                 $table_statuses[] = [
-                    'name'   => $tbl,
+                    'name' => $tbl,
                     'exists' => false,
-                    'count'  => 0,
+                    'count' => 0,
                 ];
             }
         }
@@ -98,7 +98,6 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <!-- Connection Summary KPIs -->
         <section class="kpi-grid-4">
             <article class="kpi-box <?php echo ($pdo instanceof PDO) ? 'kpi-box--success' : 'kpi-box--danger'; ?>">
                 <span class="kpi-label">PDO Connection</span>
@@ -108,13 +107,13 @@ require_once __DIR__ . '/../includes/header.php';
 
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">Target Database</span>
-                <div class="kpi-value" style="font-size: 1.45rem;"><?php echo htmlspecialchars($db_name, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="kpi-value kpi-value--compact"><?php echo htmlspecialchars($db_name, ENT_QUOTES, 'UTF-8'); ?></div>
                 <span class="kpi-sub">Charset: utf8mb4</span>
             </article>
 
             <article class="kpi-box kpi-box--surface">
                 <span class="kpi-label">DBMS Engine</span>
-                <div class="kpi-value" style="font-size: 1.25rem;"><?php echo htmlspecialchars($server_version, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="kpi-value kpi-value--compact"><?php echo htmlspecialchars($server_version, ENT_QUOTES, 'UTF-8'); ?></div>
                 <span class="kpi-sub">InnoDB Referential Integrity</span>
             </article>
 
@@ -128,7 +127,6 @@ require_once __DIR__ . '/../includes/header.php';
             </article>
         </section>
 
-        <!-- Live Table Row Counts -->
         <section class="inventory-card">
             <div class="inventory-card-head">
                 <h2>Live Table Inspection</h2>

@@ -5,21 +5,21 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Modular Revision Notes Directory | FiMi (FitMind)';
+$page_title = 'Modular Revision Notes Directory | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'notes';
+$active_nav = 'notes';
 
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$keyword             = trim($_GET['q'] ?? '');
+$keyword = trim($_GET['q'] ?? '');
 
 $subjects = [];
-$notes    = [];
-$db_msg   = '';
+$notes = [];
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
         $subjects = fimi_get_active_subjects($pdo, false);
-        $notes    = fimi_search_notes($pdo, $selected_subject_id, $keyword);
+        $notes = fimi_search_notes($pdo, $selected_subject_id, $keyword);
     } catch (Throwable $e) {
         error_log('[FiMi View Notes Error] ' . $e->getMessage());
         $db_msg = 'Unable to load revision notes right now. Please try again.';
@@ -106,11 +106,11 @@ require_once __DIR__ . '/../includes/header.php';
             <section class="notes-grid" id="notesDirectoryGrid">
                 <?php foreach ($notes as $note): ?>
                     <?php
-                    $is_green       = ((int) $note['subject_id'] % 2 === 0);
-                    $accent_class   = $is_green ? 'green' : 'blue';
-                    $note_code      = fimi_format_code('NT', (int) $note['note_id']);
-                    $plain_text     = trim((string) $note['content']);
-                    $preview_text   = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
+                    $is_green = ((int) $note['subject_id'] % 2 === 0);
+                    $accent_class = $is_green ? 'green' : 'blue';
+                    $note_code = fimi_format_code('NT', (int) $note['note_id']);
+                    $plain_text = trim((string) $note['content']);
+                    $preview_text = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
                     $formatted_date = date('d F Y', strtotime($note['date_posted']));
                     ?>
                     <article class="note-card note-card--<?php echo $accent_class; ?>">
@@ -154,8 +154,8 @@ require_once __DIR__ . '/../includes/header.php';
                             <p><?php echo nl2br(e($plain_text)); ?></p>
                         </div>
 
-                        <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:auto;">
-                            <button type="button" class="btn btn-outline btn-block toggle-note-btn">
+                        <div class="note-card-actions">
+                            <button type="button" class="btn btn-outline btn-block toggle-note-btn" aria-expanded="false">
                                 <span aria-hidden="true">&rarr;</span>
                                 <span>Read Full Modular Note</span>
                             </button>
@@ -173,7 +173,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <p class="notes-collab-foot">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1d63ed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"></circle>
                 <polyline points="9 12 11 14 15 10"></polyline>
             </svg>

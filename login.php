@@ -10,14 +10,14 @@ if (fimi_is_logged_in()) {
     exit;
 }
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'Portal Sign In | FiMi (FitMind)';
+$csrf_token = fimi_csrf_token();
+$page_title = 'Portal Sign In | FiMi (FitMind)';
 $page_layout = 'auth';
 
-$errors      = [];
+$errors = [];
 $success_msg = '';
 $warning_msg = '';
-$email       = '';
+$email = '';
 
 if (($_GET['logged_out'] ?? '') === '1') {
     $success_msg = 'You have been signed out securely.';
@@ -26,15 +26,15 @@ if (($_GET['logged_out'] ?? '') === '1') {
 }
 
 $warning_msg = match ($_GET['error'] ?? '') {
-    'auth_required'   => 'Please sign in to access that portal.',
-    'unauthorized'    => 'Access denied: your account role cannot view that page.',
+    'auth_required' => 'Please sign in to access that portal.',
+    'unauthorized' => 'Access denied: your account role cannot view that page.',
     'session_expired' => 'Your session expired or was invalidated. Please sign in again.',
-    default           => '',
+    default => '',
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email     = trim($_POST['email'] ?? '');
-    $password  = $_POST['password'] ?? '';
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
     $db_handle = $pdo ?? ($conn ?? null);
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
@@ -63,14 +63,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $stmt->bind_param('s', $email);
                 $stmt->execute();
-                $res      = $stmt->get_result();
+                $res = $stmt->get_result();
                 $user_row = $res ? ($res->fetch_assoc() ?: null) : null;
                 $stmt->close();
             }
 
-            // Constant-time check & generic error preventing account enumeration (Lecture 10 Slide 8)
             if (!$user_row || !password_verify($password, $user_row['password_hash']) || (int) $user_row['is_active'] !== 1) {
-                usleep(300000); // 300ms backoff delay (Lecture 10 Slide 14)
+                usleep(300000);
                 $log_uid = ($user_row && (int) $user_row['is_active'] !== 1) ? (int) $user_row['user_id'] : null;
                 fimi_audit_log($db_handle, $log_uid, 'LOGIN_FAIL', substr('email:' . strtolower($email), 0, 50));
                 $errors[] = '[!] Invalid email address or password.';
@@ -90,14 +89,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 session_regenerate_id(true);
-                $_SESSION['user_id']       = (int) $user_row['user_id'];
-                $_SESSION['full_name']     = $user_row['full_name'];
-                $_SESSION['email']         = $user_row['email'];
-                $_SESSION['role']          = $user_row['role'];
-                $_SESSION['user_agent']    = fimi_current_user_agent();
-                $_SESSION['logged_in_at']  = time();
+                $_SESSION['user_id'] = (int) $user_row['user_id'];
+                $_SESSION['full_name'] = $user_row['full_name'];
+                $_SESSION['email'] = $user_row['email'];
+                $_SESSION['role'] = $user_row['role'];
+                $_SESSION['user_agent'] = fimi_current_user_agent();
+                $_SESSION['logged_in_at'] = time();
                 $_SESSION['last_activity'] = time();
-                $_SESSION['csrf_token']    = bin2hex(random_bytes(32));
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
                 fimi_audit_log($db_handle, (int) $user_row['user_id'], 'LOGIN_SUCCESS', 'user:' . (int) $user_row['user_id']);
                 header('Location: ' . ($user_row['role'] === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php'));
@@ -113,8 +112,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $error_msg = implode(' ', $errors);
 require_once __DIR__ . '/includes/header.php';
 ?>
+
 <main class="auth-page-section">
-    <div class="container" style="display:flex; flex-direction:column; align-items:center;">
+    <div class="container auth-container-center">
         <article class="auth-card">
             <div class="icon-tile" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -148,11 +148,15 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="input-icon-wrap">
                         <input type="password" id="login_password" name="password" class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
                             placeholder="Enter your password" autocomplete="current-password" required>
-                        <button type="button" class="toggle-password" data-target="#login_password" aria-label="Toggle password visibility">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <button type="button" class="toggle-password" data-target="#login_password" aria-label="Show password" aria-pressed="false">
+                            <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
                                 <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
                                 <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                            <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
                             </svg>
                         </button>
                     </div>
@@ -177,4 +181,5 @@ require_once __DIR__ . '/includes/header.php';
         </div>
     </div>
 </main>
+
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

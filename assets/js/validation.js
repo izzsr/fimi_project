@@ -34,7 +34,17 @@
     }
 
     $(function () {
-        /* 0. M3E Light / Dark Theme Toggle */
+        /* 0. M3E Floating Header Scroll Elevation */
+        const $siteHeader = $('#siteHeader');
+        if ($siteHeader.length) {
+            const syncHeaderScroll = function () {
+                $siteHeader.toggleClass('is-scrolled', window.scrollY > 10);
+            };
+            syncHeaderScroll();
+            $(window).on('scroll', syncHeaderScroll);
+        }
+
+        /* 0b. M3E Light / Dark Theme Toggle */
         applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
 
         $(document).on('click', '#themeToggleBtn', function () {
@@ -57,6 +67,7 @@
                 const isMasked = $input.attr('type') === 'password';
                 $input.attr('type', isMasked ? 'text' : 'password');
                 $btn.attr('aria-pressed', isMasked ? 'true' : 'false');
+                $btn.attr('aria-label', isMasked ? 'Hide password' : 'Show password');
             }
         });
 
@@ -83,13 +94,13 @@
 
                 if (showAllErrors && nameVal.length < 2) {
                     $fullName.addClass('is-invalid');
-                    showError($errorBox, $errorText, '[!] Please enter your full name.');
+                    showError($errorBox, $errorText, 'Please enter your full name.');
                     return false;
                 }
 
                 if (showAllErrors && !EMAIL_REGEX.test(emailVal)) {
                     $email.addClass('is-invalid');
-                    showError($errorBox, $errorText, '[!] Please enter a valid email address.');
+                    showError($errorBox, $errorText, 'Please enter a valid email address.');
                     return false;
                 }
 
@@ -97,7 +108,7 @@
                     (passVal.length < 8 || passVal !== confirmVal)) {
                     $password.addClass('is-invalid');
                     $confirmPassword.addClass('is-invalid');
-                    showError($errorBox, $errorText, '[!] Password must be >= 8 characters and match confirmation.');
+                    showError($errorBox, $errorText, 'Password must be at least 8 characters and match confirmation.');
                     return false;
                 }
 
@@ -133,14 +144,14 @@
 
                 if (!EMAIL_REGEX.test(emailVal)) {
                     $loginEmail.addClass('is-invalid');
-                    showError($loginErrBox, $loginErrText, '[!] Please enter a valid email address.');
+                    showError($loginErrBox, $loginErrText, 'Please enter a valid email address.');
                     e.preventDefault();
                     return;
                 }
 
                 if (passVal === '') {
                     $loginPass.addClass('is-invalid');
-                    showError($loginErrBox, $loginErrText, '[!] Please enter your password.');
+                    showError($loginErrBox, $loginErrText, 'Please enter your password.');
                     e.preventDefault();
                     return;
                 }
@@ -210,46 +221,95 @@
             });
         }
 
-        /* 6. Interactive Quiz Validation & Clear Selection (student/take_quiz.php) */
+        /* 6. Interactive Quiz Live Progress, Jump Pills & Validation (student/take_quiz.php) */
         const $quizForm = $('#quizForm');
         if ($quizForm.length) {
             const $quizAlert = $('#quizValidationAlert');
             const $quizAlertText = $('#quizValidationText');
+            const $progressBar = $('#quizProgressBar');
+            const $progressText = $('#quizProgressText');
+            const $progressPct = $('#quizProgressPct');
+            const $cards = $quizForm.find('.quiz-question-card');
+            const totalQuestions = $cards.length;
+
+            function syncQuizProgress(flagUnanswered) {
+                let answered = 0;
+
+                $cards.each(function () {
+                    const $card = $(this);
+                    const qNum = $card.data('question-number');
+                    const isAnswered = $card.find('input[type="radio"]:checked').length > 0;
+                    const $chip = $('.quiz-jump-chip[data-jump-target="' + qNum + '"]');
+
+                    if (isAnswered) {
+                        answered += 1;
+                        $card.removeClass('is-invalid');
+                        $chip.addClass('is-answered').removeClass('is-unanswered-flag');
+                    } else {
+                        $chip.removeClass('is-answered');
+                        if (flagUnanswered) {
+                            $card.addClass('is-invalid');
+                            $chip.addClass('is-unanswered-flag');
+                        }
+                    }
+                });
+
+                const pct = totalQuestions > 0 ? Math.round((answered / totalQuestions) * 100) : 0;
+                if ($progressBar.length) {
+                    $progressBar.css('width', pct + '%').toggleClass('is-complete', pct === 100);
+                }
+                if ($progressText.length) {
+                    $progressText.text(answered + ' / ' + totalQuestions + ' answered');
+                }
+                if ($progressPct.length) {
+                    $progressPct.text(pct + '%');
+                }
+                if (answered === totalQuestions && totalQuestions > 0) {
+                    clearError($quizAlert, $quizAlertText);
+                }
+            }
+
+            syncQuizProgress(false);
 
             $quizForm.on('change', 'input[type="radio"]', function () {
-                $(this).closest('.quiz-question-card').removeClass('is-invalid');
+                syncQuizProgress(false);
+            });
+
+            $(document).on('click', '.quiz-jump-chip', function () {
+                const targetNum = $(this).data('jump-target');
+                const $targetCard = $quizForm.find('.quiz-question-card[data-question-number="' + targetNum + '"]');
+                if ($targetCard.length) {
+                    $('html, body').animate({ scrollTop: $targetCard.offset().top - 96 }, 240);
+                }
             });
 
             $('#clearQuizBtn').on('click', function () {
                 $quizForm.find('input[type="radio"]').prop('checked', false);
-                $quizForm.find('.quiz-question-card').removeClass('is-invalid');
+                $cards.removeClass('is-invalid');
+                $('.quiz-jump-chip').removeClass('is-answered is-unanswered-flag');
                 clearError($quizAlert, $quizAlertText);
+                syncQuizProgress(false);
             });
 
             $quizForm.on('submit', function (e) {
                 const unansweredNums = [];
-
-                $quizForm.find('.quiz-question-card').each(function () {
+                $cards.each(function () {
                     const $card = $(this);
-                    const qNum = $card.data('question-number');
                     if ($card.find('input[type="radio"]:checked').length === 0) {
-                        $card.addClass('is-invalid');
-                        unansweredNums.push(qNum);
-                    } else {
-                        $card.removeClass('is-invalid');
+                        unansweredNums.push($card.data('question-number'));
                     }
                 });
 
                 if (unansweredNums.length > 0) {
                     e.preventDefault();
+                    syncQuizProgress(true);
                     const msg = 'Please answer all questions before submitting (Unanswered: Question ' +
                         unansweredNums.join(', ') + ').';
                     showError($quizAlert, $quizAlertText, msg);
-                    window.alert(msg);
 
-                    const $firstUnanswered = $quizForm.find('.quiz-question-card.is-invalid').first();
+                    const $firstUnanswered = $cards.filter('.is-invalid').first();
                     if ($firstUnanswered.length) {
-                        $('html, body').animate({ scrollTop: $firstUnanswered.offset().top - 96 }, 250);
+                        $('html, body').animate({ scrollTop: $firstUnanswered.offset().top - 96 }, 260);
                     }
                 } else {
                     clearError($quizAlert, $quizAlertText);
