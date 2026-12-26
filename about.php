@@ -131,11 +131,11 @@ require_once __DIR__ . '/includes/header.php';
     <section class="contact-section">
         <div class="container contact-grid">
             <div>
-                <span class="eyebrow">Group B2-7 &middot; UTeM DITU3934</span>
+                <span class="eyebrow">UTeM &middot; DITU3934 | DITM2123</span>
                 <h2>Development &amp; Academic Team</h2>
                 <p>
                     Engineered by Year 2 Diploma in Computer Science students at Universiti Teknikal
-                    Malaysia Melaka (UTeM) under the supervision of Ts. Azlianor binti Abdul Aziz.
+                    Malaysia Melaka (UTeM) under the supervision of Muhammad Irfan bin Azmin and Ts. Norazlin Binti Mohammed.
                 </p>
 
                 <div class="team-grid">

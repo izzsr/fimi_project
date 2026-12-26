@@ -5,22 +5,23 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
-$page_title  = 'Manage Question Bank | Teacher Workstation';
+$page_title = 'Manage Question Bank | Teacher Workstation';
 $page_layout = 'teacher';
 
 $csrf_token = fimi_csrf_token();
 $teacher_id = fimi_current_user_id();
+$teacher_code = fimi_format_code('TC', $teacher_id);
 
 $flash_success = match ($_GET['status'] ?? '') {
-    'created'  => 'Multiple-choice question published to the active pool.',
-    'updated'  => 'Question updated successfully.',
+    'created' => 'Multiple-choice question published to the active pool.',
+    'updated' => 'Question updated successfully.',
     'archived' => 'Question archived from future quizzes without breaking historical logs.',
-    default    => '',
+    default => '',
 };
 $flash_error = '';
 
-$subjects         = [];
-$questions_list   = [];
+$subjects = [];
+$questions_list = [];
 $editing_question = null;
 
 if ($pdo instanceof PDO) {
@@ -32,15 +33,15 @@ if ($pdo instanceof PDO) {
         } else {
             try {
                 if ($action === 'create' || $action === 'update') {
-                    $question_id    = (int) ($_POST['question_id'] ?? 0);
-                    $subject_id     = (int) ($_POST['subject_id'] ?? 0);
-                    $question_text  = trim($_POST['question_text'] ?? '');
-                    $option_a       = trim($_POST['option_a'] ?? '');
-                    $option_b       = trim($_POST['option_b'] ?? '');
-                    $option_c       = trim($_POST['option_c'] ?? '');
-                    $option_d       = trim($_POST['option_d'] ?? '');
+                    $question_id = (int) ($_POST['question_id'] ?? 0);
+                    $subject_id = (int) ($_POST['subject_id'] ?? 0);
+                    $question_text = trim($_POST['question_text'] ?? '');
+                    $option_a = trim($_POST['option_a'] ?? '');
+                    $option_b = trim($_POST['option_b'] ?? '');
+                    $option_c = trim($_POST['option_c'] ?? '');
+                    $option_d = trim($_POST['option_d'] ?? '');
                     $correct_option = strtoupper(trim($_POST['correct_option'] ?? ''));
-                    $explanation    = trim($_POST['explanation'] ?? '');
+                    $explanation = trim($_POST['explanation'] ?? '');
 
                     if (
                         $subject_id <= 0 ||
@@ -53,17 +54,17 @@ if ($pdo instanceof PDO) {
                     } elseif ($action === 'create') {
                         $ins = $pdo->prepare(
                             'INSERT INTO quiz_question
-                                (subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, is_active)
+                             (subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, is_active)
                              VALUES (:sid, :qt, :oa, :ob, :oc, :od, :co, :exp, 1)'
                         );
                         $ins->execute([
                             ':sid' => $subject_id,
-                            ':qt'  => $question_text,
-                            ':oa'  => $option_a,
-                            ':ob'  => $option_b,
-                            ':oc'  => $option_c,
-                            ':od'  => $option_d,
-                            ':co'  => $correct_option,
+                            ':qt' => $question_text,
+                            ':oa' => $option_a,
+                            ':ob' => $option_b,
+                            ':oc' => $option_c,
+                            ':od' => $option_d,
+                            ':co' => $correct_option,
                             ':exp' => $explanation,
                         ]);
                         $new_id = (int) $pdo->lastInsertId();
@@ -80,12 +81,12 @@ if ($pdo instanceof PDO) {
                         );
                         $upd->execute([
                             ':sid' => $subject_id,
-                            ':qt'  => $question_text,
-                            ':oa'  => $option_a,
-                            ':ob'  => $option_b,
-                            ':oc'  => $option_c,
-                            ':od'  => $option_d,
-                            ':co'  => $correct_option,
+                            ':qt' => $question_text,
+                            ':oa' => $option_a,
+                            ':ob' => $option_b,
+                            ':oc' => $option_c,
+                            ':od' => $option_d,
+                            ':co' => $correct_option,
                             ':exp' => $explanation,
                             ':qid' => $question_id,
                         ]);
@@ -151,15 +152,15 @@ if ($pdo instanceof PDO) {
     $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
-$form_subject_id    = $editing_question ? (int) $editing_question['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
+$form_subject_id = $editing_question ? (int) $editing_question['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
 $form_question_text = $editing_question ? $editing_question['question_text'] : trim($_POST['question_text'] ?? '');
-$form_options       = [
+$form_options = [
     'A' => $editing_question ? $editing_question['option_a'] : trim($_POST['option_a'] ?? ''),
     'B' => $editing_question ? $editing_question['option_b'] : trim($_POST['option_b'] ?? ''),
     'C' => $editing_question ? $editing_question['option_c'] : trim($_POST['option_c'] ?? ''),
     'D' => $editing_question ? $editing_question['option_d'] : trim($_POST['option_d'] ?? ''),
 ];
-$form_correct     = $editing_question ? $editing_question['correct_option'] : strtoupper(trim($_POST['correct_option'] ?? ''));
+$form_correct = $editing_question ? $editing_question['correct_option'] : strtoupper(trim($_POST['correct_option'] ?? ''));
 $form_explanation = $editing_question ? $editing_question['explanation'] : trim($_POST['explanation'] ?? '');
 
 require_once __DIR__ . '/../includes/header.php';
@@ -167,11 +168,11 @@ require_once __DIR__ . '/../includes/header.php';
 
 <main class="portal-main">
     <div class="container">
-        <div class="teacher-action-bar">
-            <a href="manage_notes.php" class="btn btn-outline">+ Add New Revision Note</a>
-            <a href="manage_questions.php" class="btn btn-primary">+ Add Question to Pool</a>
-            <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
-        </div>
+        <section class="portal-page-header">
+            <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo e($teacher_code); ?></span>
+            <h1>Manage Question Bank</h1>
+            <p>Author multiple-choice questions, define answer keys, and maintain rationales for student quizzes.</p>
+        </section>
 
         <?php if ($flash_success !== ''): ?>
             <div class="alert alert-success" role="status"><span><?php echo e($flash_success); ?></span></div>
@@ -180,6 +181,13 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if ($flash_error !== ''): ?>
             <div class="alert alert-danger" role="alert"><span><?php echo e($flash_error); ?></span></div>
         <?php endif; ?>
+
+        <div class="teacher-action-bar">
+            <a href="manage_notes.php" class="btn btn-outline">+ Add New Revision Note</a>
+            <a href="manage_questions.php" class="btn btn-primary">+ Add Question to Pool</a>
+            <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
+            <a href="dashboard.php" class="btn btn-outline">&larr; Workstation Home</a>
+        </div>
 
         <section class="inventory-card" aria-label="Question bank inventory">
             <div class="inventory-card-head">
@@ -202,8 +210,8 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($questions_list as $row): ?>
                                 <?php
-                                $qid     = (int) $row['question_id'];
-                                $q_code  = fimi_format_code('Q', $qid);
+                                $qid = (int) $row['question_id'];
+                                $q_code = fimi_format_code('Q', $qid);
                                 $summary = mb_strlen($row['question_text']) > 75
                                     ? mb_substr($row['question_text'], 0, 75) . '...'
                                     : $row['question_text'];
@@ -215,11 +223,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     <td data-label="Correct Option"><span class="text-success font-semibold">Option <?php echo e($row['correct_option']); ?></span></td>
                                     <td data-label="Actions" class="table-actions">
                                         <a href="manage_questions.php?edit_id=<?php echo $qid; ?>#questionAuthoringCard" class="action-edit">Edit</a>
-                                        <form action="manage_questions.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive question <?php echo e($q_code); ?>? It will be retired from new quizzes while keeping historical logs intact." style="display:inline;">
+                                        <form action="manage_questions.php" method="POST" class="confirm-archive-form inline-form" data-confirm-msg="Archive question <?php echo e($q_code); ?>? It will be retired from new quizzes while keeping historical logs intact.">
                                             <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                                             <input type="hidden" name="action" value="archive">
                                             <input type="hidden" name="question_id" value="<?php echo $qid; ?>">
-                                            <button type="submit" class="action-delete" style="background:none; border:none; padding:0; font:inherit; cursor:pointer;">Archive</button>
+                                            <button type="submit" class="action-delete">Archive</button>
                                         </form>
                                     </td>
                                 </tr>
@@ -234,7 +242,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </section>
 
-        <section class="authoring-card" id="questionAuthoringCard">
+        <section class="authoring-card <?php echo $editing_question ? 'authoring-card--editing' : ''; ?>" id="questionAuthoringCard">
             <div class="authoring-card-head">
                 <div>
                     <span class="eyebrow">Question Authoring</span>
@@ -244,7 +252,12 @@ require_once __DIR__ . '/../includes/header.php';
                             : 'Author New Multiple-Choice Question'; ?>
                     </h2>
                 </div>
-                <a href="<?php echo $editing_question ? 'manage_questions.php' : 'dashboard.php'; ?>" class="icon-close-btn" aria-label="Close authoring panel">&times;</a>
+                <div class="table-actions">
+                    <?php if ($editing_question): ?>
+                        <span class="badge-pill badge-pill--uppercase">Edit Mode</span>
+                    <?php endif; ?>
+                    <a href="<?php echo $editing_question ? 'manage_questions.php' : 'dashboard.php'; ?>" class="icon-close-btn" aria-label="Close authoring panel">&times;</a>
+                </div>
             </div>
 
             <div id="questionErrorBox" class="alert alert-danger is-hidden" role="alert">
@@ -278,7 +291,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="form-group">
                     <div class="options-header-row">
                         <span class="form-label mb-0">Answer options</span>
-                        <span class="text-muted" style="font-size: 0.78rem;">Select one correct key</span>
+                        <span class="text-muted">Select one correct key</span>
                     </div>
 
                     <div class="author-options-list">

@@ -5,22 +5,23 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
-$page_title  = 'Manage Revision Notes | Teacher Workstation';
+$page_title = 'Manage Revision Notes | Teacher Workstation';
 $page_layout = 'teacher';
 
 $csrf_token = fimi_csrf_token();
 $teacher_id = fimi_current_user_id();
+$teacher_code = fimi_format_code('TC', $teacher_id);
 
 $flash_success = match ($_GET['status'] ?? '') {
-    'created'  => 'New modular revision note published successfully.',
-    'updated'  => 'Revision note updated successfully.',
+    'created' => 'New modular revision note published successfully.',
+    'updated' => 'Revision note updated successfully.',
     'archived' => 'Revision note archived cleanly.',
-    default    => '',
+    default => '',
 };
 $flash_error = '';
 
-$subjects     = [];
-$notes_list   = [];
+$subjects = [];
+$notes_list = [];
 $editing_note = null;
 
 if ($pdo instanceof PDO) {
@@ -32,9 +33,9 @@ if ($pdo instanceof PDO) {
         } else {
             try {
                 if ($action === 'create') {
-                    $subject_id  = (int) ($_POST['subject_id'] ?? 0);
+                    $subject_id = (int) ($_POST['subject_id'] ?? 0);
                     $topic_title = trim($_POST['topic_title'] ?? '');
-                    $content     = trim($_POST['content'] ?? '');
+                    $content = trim($_POST['content'] ?? '');
 
                     if ($subject_id <= 0 || $topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
                         $flash_error = 'Please select a subject and complete both Topic Title and Revision Content.';
@@ -44,9 +45,9 @@ if ($pdo instanceof PDO) {
                              VALUES (:sid, :uid, :title, :content, 1)'
                         );
                         $ins->execute([
-                            ':sid'     => $subject_id,
-                            ':uid'     => $teacher_id,
-                            ':title'   => $topic_title,
+                            ':sid' => $subject_id,
+                            ':uid' => $teacher_id,
+                            ':title' => $topic_title,
                             ':content' => $content,
                         ]);
                         $new_id = (int) $pdo->lastInsertId();
@@ -55,10 +56,10 @@ if ($pdo instanceof PDO) {
                         exit;
                     }
                 } elseif ($action === 'update') {
-                    $note_id     = (int) ($_POST['note_id'] ?? 0);
-                    $subject_id  = (int) ($_POST['subject_id'] ?? 0);
+                    $note_id = (int) ($_POST['note_id'] ?? 0);
+                    $subject_id = (int) ($_POST['subject_id'] ?? 0);
                     $topic_title = trim($_POST['topic_title'] ?? '');
-                    $content     = trim($_POST['content'] ?? '');
+                    $content = trim($_POST['content'] ?? '');
 
                     if ($note_id <= 0 || $subject_id <= 0 || $topic_title === '' || mb_strlen($topic_title) > 200 || $content === '') {
                         $flash_error = 'All note fields are required when updating.';
@@ -69,11 +70,11 @@ if ($pdo instanceof PDO) {
                              WHERE note_id = :nid AND user_id = :uid AND is_active = 1'
                         );
                         $upd->execute([
-                            ':sid'     => $subject_id,
-                            ':title'   => $topic_title,
+                            ':sid' => $subject_id,
+                            ':title' => $topic_title,
                             ':content' => $content,
-                            ':nid'     => $note_id,
-                            ':uid'     => $teacher_id,
+                            ':nid' => $note_id,
+                            ':uid' => $teacher_id,
                         ]);
                         fimi_audit_log($pdo, $teacher_id, 'NOTE_UPDATE', 'revision_note:' . fimi_format_code('NT', $note_id));
                         header('Location: manage_notes.php?status=updated');
@@ -106,7 +107,6 @@ if ($pdo instanceof PDO) {
     }
 
     try {
-        // Includes curriculum_level — fixes Undefined array key warning
         $subjects = fimi_get_active_subjects($pdo, false);
 
         $inv_stmt = $pdo->query(
@@ -144,20 +144,20 @@ if ($pdo instanceof PDO) {
     $flash_error = $db_error ?? 'Database connection is unavailable.';
 }
 
-$form_subject_id  = $editing_note ? (int) $editing_note['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
+$form_subject_id = $editing_note ? (int) $editing_note['subject_id'] : (int) ($_POST['subject_id'] ?? ($subjects[0]['subject_id'] ?? 0));
 $form_topic_title = $editing_note ? $editing_note['topic_title'] : trim($_POST['topic_title'] ?? '');
-$form_content     = $editing_note ? $editing_note['content'] : trim($_POST['content'] ?? '');
+$form_content = $editing_note ? $editing_note['content'] : trim($_POST['content'] ?? '');
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <main class="portal-main">
     <div class="container">
-        <div class="teacher-action-bar">
-            <a href="manage_notes.php" class="btn btn-primary">+ Add New Revision Note</a>
-            <a href="manage_questions.php" class="btn btn-outline">+ Add Question to Pool</a>
-            <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
-        </div>
+        <section class="portal-page-header">
+            <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo e($teacher_code); ?></span>
+            <h1>Manage Revision Notes</h1>
+            <p>Create, edit, and archive syllabus-aligned Cambridge Year 9 Business &amp; Commerce study units.</p>
+        </section>
 
         <?php if ($flash_success !== ''): ?>
             <div class="alert alert-success" role="status"><span><?php echo e($flash_success); ?></span></div>
@@ -166,6 +166,13 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if ($flash_error !== ''): ?>
             <div class="alert alert-danger" role="alert"><span><?php echo e($flash_error); ?></span></div>
         <?php endif; ?>
+
+        <div class="teacher-action-bar">
+            <a href="manage_notes.php" class="btn btn-primary">+ Add New Revision Note</a>
+            <a href="manage_questions.php" class="btn btn-outline">+ Add Question to Pool</a>
+            <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
+            <a href="dashboard.php" class="btn btn-outline">&larr; Workstation Home</a>
+        </div>
 
         <section class="inventory-card" aria-label="Revision notes inventory">
             <div class="inventory-card-head">
@@ -189,9 +196,9 @@ require_once __DIR__ . '/../includes/header.php';
                         <tbody>
                             <?php foreach ($notes_list as $row): ?>
                                 <?php
-                                $nid       = (int) $row['note_id'];
+                                $nid = (int) $row['note_id'];
                                 $note_code = fimi_format_code('NT', $nid);
-                                $is_owner  = ((int) $row['user_id'] === $teacher_id);
+                                $is_owner = ((int) $row['user_id'] === $teacher_id);
                                 ?>
                                 <tr>
                                     <td data-label="Note ID"><strong><?php echo e($note_code); ?></strong></td>
@@ -202,11 +209,11 @@ require_once __DIR__ . '/../includes/header.php';
                                     <td data-label="Actions" class="table-actions">
                                         <?php if ($is_owner): ?>
                                             <a href="manage_notes.php?edit_id=<?php echo $nid; ?>#noteAuthoringCard" class="action-edit">Edit</a>
-                                            <form action="manage_notes.php" method="POST" class="confirm-archive-form" data-confirm-msg="Archive revision note <?php echo e($note_code); ?>? It will be hidden from students while keeping audit history." style="display:inline;">
+                                            <form action="manage_notes.php" method="POST" class="confirm-archive-form inline-form" data-confirm-msg="Archive revision note <?php echo e($note_code); ?>? It will be hidden from students while keeping audit history.">
                                                 <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                                                 <input type="hidden" name="action" value="archive">
                                                 <input type="hidden" name="note_id" value="<?php echo $nid; ?>">
-                                                <button type="submit" class="action-delete" style="background:none; border:none; padding:0; font:inherit; cursor:pointer;">Archive</button>
+                                                <button type="submit" class="action-delete">Archive</button>
                                             </form>
                                         <?php else: ?>
                                             <span class="text-muted">Read-only</span>
@@ -224,7 +231,7 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </section>
 
-        <section class="authoring-card" id="noteAuthoringCard">
+        <section class="authoring-card <?php echo $editing_note ? 'authoring-card--editing' : ''; ?>" id="noteAuthoringCard">
             <div class="authoring-card-head">
                 <div>
                     <span class="eyebrow">Note Authoring</span>
@@ -234,6 +241,9 @@ require_once __DIR__ . '/../includes/header.php';
                             : 'Author New Modular Revision Note'; ?>
                     </h2>
                 </div>
+                <?php if ($editing_note): ?>
+                    <span class="badge-pill badge-pill--uppercase">Edit Mode</span>
+                <?php endif; ?>
             </div>
 
             <div id="noteErrorBox" class="alert alert-danger is-hidden" role="alert">

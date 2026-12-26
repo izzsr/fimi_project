@@ -5,16 +5,16 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Instant Assessment Feedback | FiMi (FitMind)';
+$page_title = 'Instant Assessment Feedback | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'quizzes';
+$active_nav = 'quizzes';
 
 $student_id = fimi_current_user_id();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $subject_id  = (int) ($_POST['subject_id'] ?? 0);
+    $subject_id = (int) ($_POST['subject_id'] ?? 0);
     $raw_answers = isset($_POST['answers']) && is_array($_POST['answers']) ? $_POST['answers'] : [];
-    $raw_qids    = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
+    $raw_qids = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null) || $subject_id <= 0 || !($pdo instanceof PDO)) {
         header('Location: take_quiz.php?error=invalid_submission');
@@ -40,8 +40,9 @@ if (!$attempt_data || !is_array($attempt_data)) {
 }
 
 $score_percentage = (float) $attempt_data['score_percentage'];
-$status_meta      = fimi_status_meta($score_percentage, false);
-$grade_letter     = fimi_grade($score_percentage);
+$is_pass = $score_percentage >= 50.0;
+$status_meta = fimi_status_meta($score_percentage, false);
+$grade_letter = fimi_grade($score_percentage);
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -60,13 +61,22 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="badge-pill badge-pill--success badge-pill--uppercase">Saved &amp; Submitted</span>
             </div>
 
-            <article class="feedback-summary-card <?php echo $score_percentage >= 50.0 ? 'feedback-summary-card--pass' : 'feedback-summary-card--fail'; ?>">
+            <article class="feedback-summary-card <?php echo $is_pass ? 'feedback-summary-card--pass' : 'feedback-summary-card--fail'; ?>">
                 <div class="feedback-summary-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="9 12 11 14 15 10"></polyline>
-                    </svg>
-                    <span>Attempt Completed! (<?php echo e($attempt_data['attempt_code']); ?>)</span>
+                    <?php if ($is_pass): ?>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="9 12 11 14 15 10"></polyline>
+                        </svg>
+                        <span>Attempt Completed! (<?php echo e($attempt_data['attempt_code']); ?>)</span>
+                    <?php else: ?>
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span>Needs Revision &middot; Review Below (<?php echo e($attempt_data['attempt_code']); ?>)</span>
+                    <?php endif; ?>
                 </div>
                 <div class="feedback-summary-label">Your Result:</div>
                 <div class="feedback-score-row">
@@ -76,28 +86,35 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="feedback-status-line">
                     Status: <?php echo e($status_meta['label']); ?>
                 </div>
+                <div class="score-meter" aria-hidden="true">
+                    <div class="score-meter-fill" style="width: <?php echo max(0, min(100, (int) round($score_percentage))); ?>%;"></div>
+                </div>
             </article>
 
             <div class="rationale-grid">
                 <?php foreach ($attempt_data['results'] as $res): ?>
-                    <article class="rationale-card">
+                    <article class="rationale-card <?php echo $res['is_correct'] ? 'rationale-card--correct' : 'rationale-card--incorrect'; ?>">
                         <div class="rationale-card-head">
                             <strong>Q<?php echo (int) $res['display_num']; ?> Result</strong>
                             <?php if ($res['is_correct']): ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Correct">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <polyline points="9 12 11 14 15 10"></polyline>
-                                </svg>
+                                <span class="badge-pill badge-pill--success">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="20 6 9 17 4 12"></polyline>
+                                    </svg>
+                                    Correct
+                                </span>
                             <?php else: ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Incorrect">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="15" y1="9" x2="9" y2="15"></line>
-                                    <line x1="9" y1="9" x2="15" y2="15"></line>
-                                </svg>
+                                <span class="badge-pill badge-pill--danger">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                                    </svg>
+                                    Incorrect
+                                </span>
                             <?php endif; ?>
                         </div>
 
-                        <p style="font-size: 0.875rem; color: var(--text-main); margin-bottom: 0.45rem;">
+                        <p class="rationale-question-text">
                             <?php echo e($res['question_text']); ?>
                         </p>
 

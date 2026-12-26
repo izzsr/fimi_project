@@ -18,6 +18,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+$current_script = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $current_dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $base_path = in_array($current_dir, ['student', 'teacher', 'status', 'api'], true) ? '../' : './';
 
@@ -68,6 +69,10 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
                 var saved = localStorage.getItem('fimi-theme');
                 var theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
                 document.documentElement.setAttribute('data-theme', theme);
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) {
+                    meta.setAttribute('content', theme === 'dark' ? '#0d121d' : '#1a56db');
+                }
             } catch (e) {
                 document.documentElement.setAttribute('data-theme', 'light');
             }
@@ -77,7 +82,8 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
 </head>
 
 <body>
-    <header class="site-header">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header class="site-header" id="siteHeader">
         <div class="container">
             <?php if ($page_layout === 'auth'): ?>
                 <nav class="navbar navbar-auth" aria-label="Authentication navigation">
@@ -121,7 +127,7 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
                         <span class="brand-text">
                             <span class="brand-name">FiMi</span>
                             <span class="brand-divider" aria-hidden="true">|</span>
-                            <span class="brand-sub">Student Portal</span>
+                            <span class="brand-sub">Student</span>
                         </span>
                     </a>
 
@@ -150,15 +156,22 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
                         <span class="brand-text">
                             <span class="brand-name">FiMi</span>
                             <span class="brand-divider" aria-hidden="true">|</span>
-                            <span class="brand-sub">Teacher / Admin Workstation</span>
+                            <span class="brand-sub">Teacher</span>
                         </span>
                     </a>
+
+                    <ul class="nav-links">
+                        <li><a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="<?php echo $current_script === 'dashboard.php' ? 'active' : ''; ?>">Overview</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/manage_notes.php" class="<?php echo $current_script === 'manage_notes.php' ? 'active' : ''; ?>">Notes</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/manage_questions.php" class="<?php echo $current_script === 'manage_questions.php' ? 'active' : ''; ?>">Questions</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/student_logs.php" class="<?php echo $current_script === 'student_logs.php' ? 'active' : ''; ?>">Logs</a></li>
+                    </ul>
 
                     <div class="nav-actions">
                         <?php echo $theme_toggle_html; ?>
                         <div class="teacher-user-meta">
                             <?php if ($user_name !== ''): ?>
-                                <span><?php echo e($user_name); ?></span>
+                                <span class="teacher-user-name"><?php echo e($user_name); ?></span>
                             <?php endif; ?>
                             <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
                         </div>
@@ -201,3 +214,4 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
             <?php endif; ?>
         </div>
     </header>
+    <div id="main-content" tabindex="-1"></div>

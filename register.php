@@ -10,22 +10,22 @@ if (fimi_is_logged_in()) {
     exit;
 }
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'Account Registration | FiMi (FitMind)';
+$csrf_token = fimi_csrf_token();
+$page_title = 'Account Registration | FiMi (FitMind)';
 $page_layout = 'auth';
 
-$errors    = [];
+$errors = [];
 $full_name = '';
-$email     = '';
-$role      = 'Student';
+$email = '';
+$role = 'Student';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $full_name        = trim($_POST['full_name'] ?? '');
-    $email            = trim($_POST['email'] ?? '');
-    $role             = $_POST['role'] ?? 'Student';
-    $password         = $_POST['password'] ?? '';
+    $full_name = trim($_POST['full_name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $role = $_POST['role'] ?? 'Student';
+    $password = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
-    $db_handle        = $pdo ?? ($conn ?? null);
+    $db_handle = $pdo ?? ($conn ?? null);
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
         $errors[] = '[!] Invalid security token. Please refresh the page and try again.';
@@ -49,10 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      VALUES (:name, :email, :hash, :role, 1)'
                 );
                 $ins->execute([
-                    ':name'  => $full_name,
+                    ':name' => $full_name,
                     ':email' => $email,
-                    ':hash'  => $password_hash,
-                    ':role'  => $role,
+                    ':hash' => $password_hash,
+                    ':role' => $role,
                 ]);
                 $new_uid = (int) $db_handle->lastInsertId();
             } elseif ($db_handle instanceof mysqli) {
@@ -92,7 +92,7 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <main class="auth-page-section">
-    <div class="container" style="display:flex; flex-direction:column; align-items:center;">
+    <div class="container auth-container-center">
         <article class="auth-card">
             <div class="icon-tile" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -170,11 +170,15 @@ require_once __DIR__ . '/includes/header.php';
                             minlength="8"
                             autocomplete="new-password"
                             required>
-                        <button type="button" class="toggle-password" data-target="#password" aria-label="Toggle password visibility">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <button type="button" class="toggle-password" data-target="#password" aria-label="Show password" aria-pressed="false">
+                            <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
                                 <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
                                 <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                            <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
                             </svg>
                         </button>
                     </div>
@@ -182,15 +186,28 @@ require_once __DIR__ . '/includes/header.php';
 
                 <div class="form-group">
                     <label for="confirm_password" class="form-label">Confirm Password</label>
-                    <input
-                        type="password"
-                        id="confirm_password"
-                        name="confirm_password"
-                        class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
-                        placeholder="Re-enter password"
-                        minlength="8"
-                        autocomplete="new-password"
-                        required>
+                    <div class="input-icon-wrap">
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
+                            placeholder="Re-enter password"
+                            minlength="8"
+                            autocomplete="new-password"
+                            required>
+                        <button type="button" class="toggle-password" data-target="#confirm_password" aria-label="Show confirm password" aria-pressed="false">
+                            <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                            <svg class="icon-eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <div id="registerErrorBox" class="alert alert-danger <?php echo $error_msg === '' ? 'is-hidden' : ''; ?>" role="alert">
