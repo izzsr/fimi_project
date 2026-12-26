@@ -26,6 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['last_quiz_result'] = $result;
         header('Location: quiz_process.php?attempt=' . (int) $result['attempt_id']);
         exit;
+    } catch (InvalidArgumentException $e) {
+        $code = in_array($e->getMessage(), ['incomplete_quiz', 'tampered_submission'], true)
+            ? $e->getMessage()
+            : 'invalid_submission';
+        header('Location: take_quiz.php?subject_id=' . $subject_id . '&error=' . urlencode($code));
+        exit;
     } catch (Throwable $e) {
         error_log('[FiMi Quiz Process Error] ' . $e->getMessage());
         header('Location: take_quiz.php?subject_id=' . $subject_id . '&error=invalid_submission');
@@ -34,7 +40,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $attempt_data = $_SESSION['last_quiz_result'] ?? null;
-if (!$attempt_data || !is_array($attempt_data)) {
+$requested_attempt_id = (int) ($_GET['attempt'] ?? 0);
+
+if (
+    !$attempt_data
+    || !is_array($attempt_data)
+    || (int) ($attempt_data['user_id'] ?? 0) !== $student_id
+    || ($requested_attempt_id > 0 && $requested_attempt_id !== (int) ($attempt_data['attempt_id'] ?? 0))
+) {
     header('Location: take_quiz.php');
     exit;
 }

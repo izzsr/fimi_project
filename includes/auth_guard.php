@@ -8,6 +8,12 @@
 date_default_timezone_set('Asia/Kuala_Lumpur');
 require_once __DIR__ . '/functions.php';
 
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
+
 if (!defined('FIMI_SESSION_TIMEOUT')) {
     define('FIMI_SESSION_TIMEOUT', 1800); // 30 minutes idle timeout
 }
@@ -25,9 +31,9 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_strict_mode', '1');
     session_set_cookie_params([
         'lifetime' => 0,
-        'path'     => '/',
-        'domain'   => '',
-        'secure'   => $is_https,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $is_https,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -92,10 +98,10 @@ function fimi_clear_session(): void
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
         setcookie(session_name(), '', [
-            'expires'  => time() - 42000,
-            'path'     => $params['path'],
-            'domain'   => $params['domain'],
-            'secure'   => $params['secure'],
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
             'httponly' => $params['httponly'],
             'samesite' => $params['samesite'] ?? 'Lax',
         ]);
@@ -116,8 +122,8 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
     }
 
     $ip_address = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
-    $action     = substr($action_type, 0, 60);
-    $target     = $target_entity !== null ? substr($target_entity, 0, 50) : null;
+    $action = substr($action_type, 0, 60);
+    $target = $target_entity !== null ? substr($target_entity, 0, 50) : null;
 
     try {
         if ($db_handle instanceof PDO) {
@@ -126,10 +132,10 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
                  VALUES (:uid, :action, :target, :ip)'
             );
             $stmt->execute([
-                ':uid'    => $user_id,
+                ':uid' => $user_id,
                 ':action' => $action,
                 ':target' => $target,
-                ':ip'     => $ip_address,
+                ':ip' => $ip_address,
             ]);
         } elseif ($db_handle instanceof mysqli) {
             $stmt = $db_handle->prepare(
@@ -154,7 +160,7 @@ function fimi_is_login_locked($db_handle, string $email): bool
         return false;
     }
 
-    $ip     = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
+    $ip = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
     $target = substr('email:' . strtolower($email), 0, 50);
 
     try {
@@ -170,7 +176,7 @@ function fimi_is_login_locked($db_handle, string $email): bool
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $email_fails = (int) ($row['email_fails'] ?? 0);
-        $ip_fails    = (int) ($row['ip_fails'] ?? 0);
+        $ip_fails = (int) ($row['ip_fails'] ?? 0);
 
         return ($email_fails >= FIMI_MAX_LOGIN_FAILS || $ip_fails >= (FIMI_MAX_LOGIN_FAILS * 2));
     } catch (Throwable $e) {
@@ -188,7 +194,7 @@ function fimi_render_forbidden(string $base): void
         ? $base . 'teacher/dashboard.php'
         : $base . 'student/dashboard.php';
 
-    $page_title  = '403 Forbidden | FiMi (FitMind)';
+    $page_title = '403 Forbidden | FiMi (FitMind)';
     $page_layout = (fimi_current_role() === 'Teacher') ? 'teacher' : 'student';
     require_once __DIR__ . '/header.php';
 ?>
@@ -262,7 +268,7 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
     }
 
     // Live DB account check
-    $uid       = (int) $_SESSION['user_id'];
+    $uid = (int) $_SESSION['user_id'];
     $db_handle = $GLOBALS['pdo'] ?? ($GLOBALS['conn'] ?? null);
 
     if ($db_handle instanceof PDO) {
@@ -284,7 +290,7 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
                 exit;
             }
 
-            $_SESSION['role']      = $row['role'];
+            $_SESSION['role'] = $row['role'];
             $_SESSION['full_name'] = $row['full_name'];
         } catch (Throwable $e) {
             error_log('[FiMi Auth Check Error] ' . $e->getMessage());

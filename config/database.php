@@ -27,15 +27,15 @@ if (is_readable($env_file)) {
     }
 }
 
-$db_host    = getenv('DB_HOST') ?: 'localhost';
-$db_port    = getenv('DB_PORT') ?: '3306';
-$db_name    = getenv('DB_NAME') ?: 'fimi_db';
-$db_user    = getenv('DB_USER') ?: 'root';
-$db_pass    = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '123456';
+$db_host = getenv('DB_HOST') ?: 'localhost';
+$db_port = getenv('DB_PORT') ?: '3306';
+$db_name = getenv('DB_NAME') ?: 'fimi_db';
+$db_user = getenv('DB_USER') ?: 'root';
+$db_pass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
 $db_charset = 'utf8mb4';
 
-$pdo      = null;
-$conn     = null;
+$pdo = null;
+$conn = null;
 $db_error = null;
 
 $is_local = (
@@ -47,9 +47,9 @@ if (extension_loaded('pdo_mysql')) {
     $dsn = "mysql:host={$db_host};port={$db_port};dbname={$db_name};charset={$db_charset}";
     try {
         $pdo = new PDO($dsn, $db_user, $db_pass, [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
+            PDO::ATTR_EMULATE_PREPARES => false,
         ]);
         // Keep MySQL session timestamps aligned with Malaysia time (+08:00)
         $pdo->exec("SET time_zone = '+08:00'");
@@ -61,7 +61,7 @@ if (extension_loaded('pdo_mysql')) {
         } elseif ($code === 1049) {
             $db_error = "Unknown database '{$db_name}'. Import database/fimi_db.sql in phpMyAdmin.";
         } elseif ($code === 1045) {
-            $db_error = "Access denied for '{$db_user}'@'{$db_host}'. Check config/database.php.";
+            $db_error = "Access denied for '{$db_user}'@'{$db_host}'. Set DB_PASS in your local .env file.";
         } elseif ($code === 2002) {
             $db_error = "Cannot reach MySQL at {$db_host}:{$db_port}. Start MySQL in XAMPP/Laragon.";
         } else {

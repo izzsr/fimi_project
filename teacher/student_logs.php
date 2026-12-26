@@ -5,15 +5,21 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+/** @var string|null $db_error */
+$db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
+
 $page_title = 'Student Cohort Log | Teacher Workstation';
 $page_layout = 'teacher';
 
 $teacher_id = fimi_current_user_id();
 $teacher_code = fimi_format_code('TC', $teacher_id);
 
-$filter_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$filter_status = $_GET['status'] ?? 'all';
-$search_q = trim($_GET['q'] ?? '');
+$filter_subject_id = isset($_GET['subject_id']) ? max(0, (int) $_GET['subject_id']) : 0;
+$raw_status = $_GET['status'] ?? 'all';
+$filter_status = in_array($raw_status, ['all', 'flagged'], true) ? $raw_status : 'all';
+$search_q = mb_substr(trim($_GET['q'] ?? ''), 0, 100);
 $page_num = max(1, (int) ($_GET['page'] ?? 1));
 $per_page = 10;
 
@@ -27,7 +33,14 @@ if ($pdo instanceof PDO) {
         $subjects = fimi_get_active_subjects($pdo, false);
         $total_rows = fimi_count_cohort_logs($pdo, $filter_subject_id, $filter_status, $search_q);
         $pagination = fimi_paginate($total_rows, $per_page, $page_num);
-        $logs = fimi_get_cohort_logs($pdo, $filter_subject_id, $filter_status, $search_q, $pagination['per_page'], $pagination['offset']);
+        $logs = fimi_get_cohort_logs(
+            $pdo,
+            $filter_subject_id,
+            $filter_status,
+            $search_q,
+            $pagination['per_page'],
+            $pagination['offset']
+        );
     } catch (Throwable $e) {
         error_log('[FiMi Student Logs Error] ' . $e->getMessage());
         $db_msg = 'Unable to load student cohort logs right now.';
@@ -83,8 +96,14 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="form-group mb-0">
                     <label for="cohort_search" class="form-label">Search Student / Email</label>
                     <div class="input-icon-wrap">
-                        <input type="text" id="cohort_search" name="q" class="form-control"
-                            placeholder="Search name or email..." value="<?php echo e($search_q); ?>">
+                        <input
+                            type="text"
+                            id="cohort_search"
+                            name="q"
+                            maxlength="100"
+                            class="form-control"
+                            placeholder="Search name or email..."
+                            value="<?php echo e($search_q); ?>">
                         <span class="input-right-icon" aria-hidden="true">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="11" cy="11" r="8"></circle>
@@ -106,7 +125,7 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="inventory-card" aria-label="Student cohort assessment logs">
             <div class="inventory-card-head">
                 <h2>Student Cohort Assessment Logs (FR-11 Oversight)</h2>
-                <span class="inventory-count-pill">Page <?php echo $pagination['page']; ?> of <?php echo $pagination['pages']; ?> (<?php echo $pagination['total']; ?> record(s))</span>
+                <span class="inventory-count-pill">Page <?php echo (int) $pagination['page']; ?> of <?php echo (int) $pagination['pages']; ?> (<?php echo (int) $pagination['total']; ?> record(s))</span>
             </div>
 
             <?php if (!empty($logs)): ?>
@@ -163,7 +182,8 @@ require_once __DIR__ . '/../includes/header.php';
                             ]);
                             ?>
                             <a href="student_logs.php?<?php echo e($qs); ?>"
-                                class="pagination-link <?php echo $p === $pagination['page'] ? 'is-active' : ''; ?>">
+                                class="pagination-link <?php echo $p === $pagination['page'] ? 'is-active' : ''; ?>"
+                                <?php echo $p === $pagination['page'] ? 'aria-current="page"' : ''; ?>>
                                 <?php echo $p; ?>
                             </a>
                         <?php endfor; ?>

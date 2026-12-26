@@ -26,10 +26,22 @@ $page_title = $page_title ?? 'FiMi (FitMind) | Cambridge Year 9 Business & Comme
 $page_layout = $page_layout ?? 'public'; // 'public' | 'auth' | 'student' | 'teacher'
 $active_nav = $active_nav ?? '';
 
-$is_logged_in = !empty($_SESSION['user_id']) && !empty($_SESSION['role']);
+$is_logged_in = function_exists('fimi_is_logged_in')
+    ? fimi_is_logged_in()
+    : (!empty($_SESSION['user_id']) && !empty($_SESSION['role']));
 $user_role = $_SESSION['role'] ?? '';
 $user_name = $_SESSION['full_name'] ?? '';
 $safe_base = e($base_path);
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$logout_csrf_token = function_exists('fimi_csrf_token') ? fimi_csrf_token() : $_SESSION['csrf_token'];
+
+$logout_form_html = '<form action="' . $safe_base . 'logout.php" method="POST" class="inline-form">'
+    . '<input type="hidden" name="csrf_token" value="' . e($logout_csrf_token) . '">'
+    . '<button type="submit" class="btn btn-outline btn-pill">Logout</button>'
+    . '</form>';
 
 $logo_fs_path = __DIR__ . '/../assets/images/logo.png';
 $has_logo = is_file($logo_fs_path) && filesize($logo_fs_path) > 0;
@@ -140,7 +152,7 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
 
                     <div class="nav-actions">
                         <?php echo $theme_toggle_html; ?>
-                        <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
+                        <?php echo $logout_form_html; ?>
                     </div>
                 </nav>
 
@@ -173,7 +185,7 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
                             <?php if ($user_name !== ''): ?>
                                 <span class="teacher-user-name"><?php echo e($user_name); ?></span>
                             <?php endif; ?>
-                            <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
+                            <?php echo $logout_form_html; ?>
                         </div>
                     </div>
                 </nav>
@@ -204,7 +216,7 @@ $theme_toggle_html = '<button type="button" class="theme-toggle-btn" id="themeTo
                         <?php if ($is_logged_in): ?>
                             <?php $dash = ($user_role === 'Teacher') ? 'teacher/dashboard.php' : 'student/dashboard.php'; ?>
                             <a href="<?php echo $safe_base . $dash; ?>" class="btn btn-primary btn-pill">Dashboard</a>
-                            <a href="<?php echo $safe_base; ?>logout.php" class="btn btn-outline btn-pill">Logout</a>
+                            <?php echo $logout_form_html; ?>
                         <?php else: ?>
                             <a href="<?php echo $safe_base; ?>login.php" class="btn btn-outline btn-pill">Login</a>
                             <a href="<?php echo $safe_base; ?>register.php" class="btn btn-primary btn-pill">Register</a>
