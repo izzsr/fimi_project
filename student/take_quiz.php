@@ -10,28 +10,27 @@ $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
 /** @var string|null $db_error */
 $db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
 
-$page_title = 'Interactive Assessment Arena | FiMi (FitMind)';
+$page_title  = 'Interactive Assessment Arena | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav = 'quizzes';
+$active_nav  = 'quizzes';
 
-$csrf_token = fimi_csrf_token();
+$csrf_token          = fimi_csrf_token();
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$error_banner = match ($_GET['error'] ?? '') {
-    'incomplete_quiz' => 'Please answer all active questions (options A–D) before submitting your quiz attempt.',
+$error_banner        = match ($_GET['error'] ?? '') {
+    'incomplete_quiz'     => 'Please answer all active questions (options A–D) before submitting your quiz attempt.',
     'tampered_submission' => 'The quiz question pool changed or your submission was incomplete. Please try again.',
-    'invalid_submission' => 'Please select valid answers and submit the quiz form directly.',
-    default => '',
+    'invalid_submission'  => 'Please select valid answers and submit the quiz form directly.',
+    default               => '',
 };
 
-$subjects = [];
-$active_subject = null;
-$questions = [];
+$subjects         = [];
+$active_subject   = null;
+$questions        = [];
 $subject_attempts = 0;
 
 if ($pdo instanceof PDO) {
     try {
         $subjects = fimi_get_active_subjects($pdo, false);
-
         if (!empty($subjects)) {
             foreach ($subjects as $sub) {
                 if ((int) $sub['subject_id'] === $selected_subject_id) {
@@ -40,7 +39,7 @@ if ($pdo instanceof PDO) {
                 }
             }
             if (!$active_subject) {
-                $active_subject = $subjects[0];
+                $active_subject      = $subjects[0];
                 $selected_subject_id = (int) $active_subject['subject_id'];
             }
 
@@ -53,13 +52,8 @@ if ($pdo instanceof PDO) {
             $q_stmt->execute([':sid' => $selected_subject_id]);
             $questions = $q_stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            $att_stmt = $pdo->prepare(
-                'SELECT COUNT(*) FROM quiz_attempt WHERE user_id = :uid AND subject_id = :sid'
-            );
-            $att_stmt->execute([
-                ':uid' => fimi_current_user_id(),
-                ':sid' => $selected_subject_id,
-            ]);
+            $att_stmt = $pdo->prepare('SELECT COUNT(*) FROM quiz_attempt WHERE user_id = :uid AND subject_id = :sid');
+            $att_stmt->execute([':uid' => fimi_current_user_id(), ':sid' => $selected_subject_id]);
             $subject_attempts = (int) $att_stmt->fetchColumn();
         }
     } catch (Throwable $e) {
@@ -71,161 +65,122 @@ if ($pdo instanceof PDO) {
 }
 
 $total_q = count($questions);
-
 require_once __DIR__ . '/../includes/header.php';
 ?>
-
 <main class="portal-main">
     <div class="container">
         <section class="portal-page-header">
-            <span class="eyebrow">Practise &middot; Understand &middot; Improve</span>
-            <h1>
-                Interactive Assessment Arena
-                <?php if ($active_subject): ?>
-                    - <?php echo e($active_subject['subject_name']); ?>
-                <?php endif; ?>
-            </h1>
-            <p>Select one option for every question below, then submit to receive instant server-scored feedback and teacher rationales.</p>
+            <div class="portal-header-copy">
+                <span class="eyebrow">Practise &middot; Understand &middot; Improve</span>
+                <h1>Interactive Assessment Arena<?php if ($active_subject): ?> &mdash; <?php echo e($active_subject['subject_name']); ?><?php endif; ?></h1>
+                <p>Select one option for every question below, then submit for instant server-scored feedback and teacher rationales.</p>
+            </div>
+            <div class="portal-header-aside">
+                <span class="badge-pill badge-pill--success">Attempts: <?php echo $subject_attempts; ?></span>
+            </div>
         </section>
 
         <?php if ($error_banner !== ''): ?>
             <div class="alert alert-danger" role="alert"><span><?php echo e($error_banner); ?></span></div>
         <?php endif; ?>
 
-        <div class="quiz-workspace-grid">
-            <section aria-label="Quiz questions">
-                <div class="quiz-col-head">
-                    <h2>Active Assessment</h2>
-                    <span class="badge-pill badge-pill--uppercase">
-                        <?php echo $total_q > 0 ? 'Active &middot; ' . $total_q . ' Questions' : 'No Questions Yet'; ?>
-                    </span>
+        <?php if (!empty($subjects)): ?>
+            <div class="teacher-action-bar">
+                <nav class="m3e-btn-group m3e-btn-group--wrap" aria-label="Switch subject track">
+                    <?php foreach ($subjects as $sub): ?>
+                        <?php $is_cur = ((int) $sub['subject_id'] === $selected_subject_id); ?>
+                        <a href="take_quiz.php?subject_id=<?php echo (int) $sub['subject_id']; ?>"
+                            class="btn <?php echo $is_cur ? 'btn-primary is-active' : 'btn-tonal'; ?>"><?php echo e($sub['subject_name']); ?></a>
+                    <?php endforeach; ?>
+                </nav>
+                <a href="view_notes.php?subject_id=<?php echo (int) $selected_subject_id; ?>" class="btn btn-outline btn-pill">Review Notes First</a>
+            </div>
+        <?php endif; ?>
+
+        <div class="quiz-arena">
+            <?php if ($total_q > 0): ?>
+                <!-- Sticky M3E Wavy Linear Progress Bar & Question Jump Chips -->
+                <div class="quiz-status-bar" aria-live="polite">
+                    <div class="m3-progress-meta">
+                        <span id="quizProgressText">0 / <?php echo $total_q; ?> answered</span>
+                        <span id="quizProgressPct">0%</span>
+                    </div>
+                    <svg id="quizWavySvg" class="m3e-wavy-linear" viewBox="0 0 400 22" preserveAspectRatio="none" role="img" aria-label="Quiz completion wavy progress bar">
+                        <line id="quizWavyTrack" class="m3e-wavy-track" x1="4" y1="11" x2="396" y2="11" />
+                        <path id="quizWavyPath" class="m3e-wavy-active" d="" />
+                        <circle id="quizWavyStop" class="m3e-wavy-stop" cx="396" cy="11" r="3.5" />
+                    </svg>
+                    <div class="quiz-jump-grid" aria-label="Jump to question">
+                        <?php foreach ($questions as $jidx => $jq): ?>
+                            <button type="button" class="quiz-jump-chip" data-jump-target="qcard-<?php echo (int) $jq['question_id']; ?>" aria-label="Jump to question <?php echo $jidx + 1; ?>"><?php echo $jidx + 1; ?></button>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
-                <p class="quiz-col-sub">
-                    <?php if ($active_subject): ?>
-                        <?php echo e($active_subject['curriculum_level']); ?> &middot; Showing <?php echo $total_q; ?> active question(s)
-                    <?php endif; ?>
-                </p>
 
                 <div id="quizValidationAlert" class="alert alert-danger is-hidden" role="alert">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="8" x2="12" y2="12"></line>
-                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                    </svg>
                     <span id="quizValidationText">Please answer all questions before submitting your quiz attempt.</span>
                 </div>
 
-                <?php if ($total_q > 0): ?>
-                    <form id="quizForm" action="quiz_process.php" method="POST" novalidate>
-                        <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
-                        <input type="hidden" name="subject_id" value="<?php echo (int) $selected_subject_id; ?>">
+                <form id="quizForm" action="quiz_process.php" method="POST" novalidate>
+                    <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
+                    <input type="hidden" name="subject_id" value="<?php echo (int) $selected_subject_id; ?>">
 
-                        <?php foreach ($questions as $idx => $q): ?>
-                            <?php
-                            $display_num = $idx + 1;
-                            $qid = (int) $q['question_id'];
-                            $options = [
-                                'A' => $q['option_a'],
-                                'B' => $q['option_b'],
-                                'C' => $q['option_c'],
-                                'D' => $q['option_d'],
-                            ];
-                            ?>
-                            <article class="quiz-question-card" data-question-number="<?php echo $display_num; ?>">
-                                <input type="hidden" name="question_ids[]" value="<?php echo $qid; ?>">
-                                <span class="quiz-q-label">Question <?php echo $display_num; ?> of <?php echo $total_q; ?></span>
-                                <h3><?php echo e($q['question_text']); ?></h3>
-
-                                <div class="quiz-options-list">
-                                    <?php foreach ($options as $letter => $opt_text): ?>
-                                        <label class="quiz-option">
-                                            <input type="radio" name="answers[<?php echo $qid; ?>]" value="<?php echo e($letter); ?>">
-                                            <span class="quiz-option-box">
-                                                <span class="quiz-radio-dot" aria-hidden="true"></span>
-                                                <span><?php echo e($letter . ') ' . $opt_text); ?></span>
-                                            </span>
-                                        </label>
-                                    <?php endforeach; ?>
-                                </div>
-                            </article>
-                        <?php endforeach; ?>
-
-                        <div class="quiz-actions-row">
-                            <button type="button" id="clearQuizBtn" class="btn btn-outline">Clear Selection</button>
-                            <button type="submit" class="btn btn-success btn-lg">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                                <span>Submit Quiz Attempt</span>
-                            </button>
-                        </div>
-                    </form>
-                <?php else: ?>
-                    <div class="alert alert-warning" role="status">
-                        <span>No active multiple-choice questions are currently available for this subject.</span>
-                    </div>
-                <?php endif; ?>
-            </section>
-
-            <aside aria-label="Assessment guide">
-                <div class="quiz-col-head">
-                    <h2>Assessment Guide</h2>
-                    <span class="badge-pill badge-pill--success">Live DB Pool</span>
-                </div>
-                <p class="quiz-col-sub">Completed attempts in this subject: <strong><?php echo $subject_attempts; ?></strong></p>
-
-                <div class="feedback-guide-card">
-                    <h3>How Scoring Works</h3>
-
-                    <?php if ($total_q > 0): ?>
-                        <div class="m3-progress-wrap" aria-live="polite">
-                            <div class="m3-progress-meta">
-                                <span id="quizProgressText">0 / <?php echo $total_q; ?> answered</span>
-                                <span id="quizProgressPct">0%</span>
+                    <?php foreach ($questions as $idx => $q): ?>
+                        <?php
+                        $display_num = $idx + 1;
+                        $qid         = (int) $q['question_id'];
+                        $options     = [
+                            'A' => $q['option_a'],
+                            'B' => $q['option_b'],
+                            'C' => $q['option_c'],
+                            'D' => $q['option_d'],
+                        ];
+                        ?>
+                        <article id="qcard-<?php echo $qid; ?>" class="question-card" data-qid="<?php echo $qid; ?>" data-qnum="<?php echo $display_num; ?>" data-question-number="<?php echo $display_num; ?>">
+                            <input type="hidden" name="question_ids[]" value="<?php echo $qid; ?>">
+                            <div class="question-card-head">
+                                <span class="question-number">Question <?php echo $display_num; ?> of <?php echo $total_q; ?></span>
+                                <?php if ($active_subject): ?>
+                                    <span class="curriculum-track-id"><?php echo e($active_subject['curriculum_level']); ?></span>
+                                <?php endif; ?>
                             </div>
-                            <div class="m3-progress-track">
-                                <div class="m3-progress-bar" id="quizProgressBar"></div>
-                            </div>
-                            <div class="quiz-jump-grid" aria-label="Jump to question">
-                                <?php for ($j = 1; $j <= $total_q; $j++): ?>
-                                    <button
-                                        type="button"
-                                        class="quiz-jump-chip"
-                                        data-jump-target="<?php echo $j; ?>"
-                                        aria-label="Jump to question <?php echo $j; ?>"><?php echo $j; ?></button>
-                                <?php endfor; ?>
-                            </div>
-                        </div>
-                    <?php endif; ?>
+                            <h2 class="question-prompt"><?php echo e($q['question_text']); ?></h2>
 
-                    <ul class="guide-list">
-                        <li>All <?php echo $total_q; ?> multiple-choice question(s) must be answered before submission.</li>
-                        <li>Scores are computed deterministically on the server (<code>(Correct / Total) &times; 100</code>).</li>
-                        <li>Each completed attempt is permanently recorded to your revision progress log.</li>
-                    </ul>
-
-                    <?php if (!empty($subjects)): ?>
-                        <div class="guide-track-switch">
-                            <span class="form-label">Switch Subject Track</span>
-                            <div class="demo-btn-grid">
-                                <?php foreach ($subjects as $sub): ?>
-                                    <?php $is_cur = ((int) $sub['subject_id'] === $selected_subject_id); ?>
-                                    <a href="take_quiz.php?subject_id=<?php echo (int) $sub['subject_id']; ?>"
-                                        class="btn <?php echo $is_cur ? 'btn-primary' : 'btn-outline'; ?>">
-                                        <?php echo e($sub['subject_name']); ?>
-                                    </a>
+                            <div class="option-grid">
+                                <?php foreach ($options as $letter => $opt_text): ?>
+                                    <label class="option-tile">
+                                        <input type="radio" name="answers[<?php echo $qid; ?>]" value="<?php echo e($letter); ?>">
+                                        <span class="option-key" aria-hidden="true"><?php echo e($letter); ?></span>
+                                        <span><?php echo e($opt_text); ?></span>
+                                    </label>
                                 <?php endforeach; ?>
                             </div>
-                        </div>
-                    <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
 
-                    <a href="view_notes.php?subject_id=<?php echo (int) $selected_subject_id; ?>" class="btn btn-outline btn-block mt-1">
-                        Review Revision Notes First &rarr;
-                    </a>
+                    <div class="quiz-submit-bar">
+                        <span class="text-muted font-semibold" style="font-size:0.86rem;">Scores are computed deterministically on the server.</span>
+                        <div class="m3e-btn-group">
+                            <button type="button" id="clearQuizBtn" class="btn btn-tonal">Clear Selection</button>
+                            <button type="submit" class="btn btn-success btn-lg">Submit Quiz Attempt</button>
+                        </div>
+                    </div>
+                </form>
+            <?php else: ?>
+                <div class="empty-state">
+                    <div class="empty-state-icon" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="12" cy="12" r="9" />
+                            <line x1="12" y1="8" x2="12" y2="12" />
+                            <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
+                    </div>
+                    <h3>No active questions available</h3>
+                    <p>No multiple-choice questions are currently active for this subject track.</p>
+                    <a href="view_notes.php" class="btn btn-primary btn-pill">Browse Revision Notes</a>
                 </div>
-            </aside>
+            <?php endif; ?>
         </div>
     </div>
 </main>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

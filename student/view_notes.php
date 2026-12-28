@@ -5,21 +5,21 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title = 'Modular Revision Notes Directory | FiMi (FitMind)';
+$page_title  = 'Modular Revision Notes Directory | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav = 'notes';
+$active_nav  = 'notes';
 
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$keyword = trim($_GET['q'] ?? '');
+$keyword             = trim($_GET['q'] ?? '');
 
 $subjects = [];
-$notes = [];
-$db_msg = '';
+$notes    = [];
+$db_msg   = '';
 
 if ($pdo instanceof PDO) {
     try {
         $subjects = fimi_get_active_subjects($pdo, false);
-        $notes = fimi_search_notes($pdo, $selected_subject_id, $keyword);
+        $notes    = fimi_search_notes($pdo, $selected_subject_id, $keyword);
     } catch (Throwable $e) {
         error_log('[FiMi View Notes Error] ' . $e->getMessage());
         $db_msg = 'Unable to load revision notes right now. Please try again.';
@@ -38,67 +38,76 @@ foreach ($subjects as $sub) {
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-
 <main class="portal-main">
     <div class="container">
         <section class="portal-page-header">
-            <span class="eyebrow">Your Learning Library</span>
-            <h1>Modular Revision Notes Directory</h1>
-            <p>Explore teacher-vetted notes for Cambridge Year 9 Business &amp; Commerce.</p>
+            <div class="portal-header-copy">
+                <span class="eyebrow">Your Learning Library</span>
+                <h1>Modular Revision Notes Directory</h1>
+                <p>Explore teacher-vetted notes for Cambridge Year 9 Business &amp; Commerce.</p>
+            </div>
+            <div class="portal-header-aside">
+                <span class="inventory-count-pill"><?php echo count($notes); ?> modular <?php echo count($notes) === 1 ? 'note' : 'notes'; ?></span>
+            </div>
         </section>
 
         <?php if ($db_msg !== ''): ?>
             <div class="alert alert-danger" role="alert"><span><?php echo e($db_msg); ?></span></div>
         <?php endif; ?>
 
-        <section class="filter-bar-card" aria-label="Filter revision notes">
-            <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar-grid">
-                <div class="form-group mb-0">
-                    <label for="filterSubject" class="form-label">Select Subject</label>
-                    <select id="filterSubject" name="subject_id" class="form-control">
-                        <option value="0" <?php echo $selected_subject_id === 0 ? 'selected' : ''; ?>>All Subjects</option>
-                        <?php foreach ($subjects as $sub): ?>
-                            <option value="<?php echo (int) $sub['subject_id']; ?>" <?php echo $selected_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
-                                <?php echo e($sub['subject_name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
+        <?php if (!empty($subjects)): ?>
+            <nav class="subject-chip-row" aria-label="Quick subject filter">
+                <a href="view_notes.php<?php echo $keyword !== '' ? '?q=' . urlencode($keyword) : ''; ?>"
+                    class="subject-chip <?php echo $selected_subject_id === 0 ? 'is-active' : ''; ?>">All Tracks</a>
+                <?php foreach ($subjects as $sub): ?>
+                    <?php
+                    $is_cur = ((int) $sub['subject_id'] === $selected_subject_id);
+                    $qs = 'subject_id=' . (int) $sub['subject_id'] . ($keyword !== '' ? '&q=' . urlencode($keyword) : '');
+                    ?>
+                    <a href="view_notes.php?<?php echo e($qs); ?>"
+                        class="subject-chip <?php echo $is_cur ? 'is-active' : ''; ?>"><?php echo e($sub['subject_name']); ?></a>
+                <?php endforeach; ?>
+            </nav>
+        <?php endif; ?>
 
-                <div class="form-group mb-0">
-                    <label for="filterKeyword" class="form-label">Search Keyword</label>
-                    <div class="input-icon-wrap">
-                        <input type="text" id="filterKeyword" name="q" class="form-control"
-                            placeholder="Search topic or keyword..." value="<?php echo e($keyword); ?>">
-                        <span class="input-right-icon" aria-hidden="true">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="11" cy="11" r="8"></circle>
-                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                            </svg>
-                        </span>
-                    </div>
+        <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar" aria-label="Filter revision notes">
+            <div class="form-group mb-0">
+                <label for="filterKeyword" class="form-label">Search Keyword</label>
+                <div class="input-icon-wrap">
+                    <svg class="input-left-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                    <input type="text" id="filterKeyword" name="q" class="form-control m3e-search-pill"
+                        placeholder="Search topic or keyword..." value="<?php echo e($keyword); ?>">
+                    <button type="button" class="search-clear-btn" data-clear-target="filterKeyword" aria-label="Clear search">&times;</button>
                 </div>
+            </div>
 
-                <div class="filter-btn-wrap">
-                    <button type="submit" class="btn btn-primary btn-block">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <span>Search</span>
-                    </button>
-                </div>
-            </form>
-        </section>
+            <div class="form-group mb-0">
+                <label for="filterSubject" class="form-label">Select Subject</label>
+                <select id="filterSubject" name="subject_id" class="form-control">
+                    <option value="0" <?php echo $selected_subject_id === 0 ? 'selected' : ''; ?>>All Subjects</option>
+                    <?php foreach ($subjects as $sub): ?>
+                        <option value="<?php echo (int) $sub['subject_id']; ?>" <?php echo $selected_subject_id === (int) $sub['subject_id'] ? 'selected' : ''; ?>>
+                            <?php echo e($sub['subject_name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
 
-        <div class="notes-meta-row">
-            <strong><?php echo count($notes); ?> modular <?php echo count($notes) === 1 ? 'note' : 'notes'; ?></strong>
-            <span class="text-muted">
-                <?php echo e($selected_subject_label); ?> &middot;
-                <?php echo $keyword !== '' ? 'Keyword: "' . e($keyword) . '"' : 'No keyword filter'; ?>
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">Search</button>
                 <?php if ($selected_subject_id > 0 || $keyword !== ''): ?>
-                    (<a href="view_notes.php">Reset</a>)
+                    <a href="view_notes.php" class="btn btn-tonal">Reset</a>
                 <?php endif; ?>
+            </div>
+        </form>
+
+        <div class="section-header-row" style="margin-bottom:0.9rem;">
+            <span class="text-muted font-semibold">
+                Showing: <strong><?php echo e($selected_subject_label); ?></strong>
+                <?php if ($keyword !== ''): ?> &middot; Keyword: &ldquo;<?php echo e($keyword); ?>&rdquo;<?php endif; ?>
             </span>
         </div>
 
@@ -106,80 +115,100 @@ require_once __DIR__ . '/../includes/header.php';
             <section class="notes-grid" id="notesDirectoryGrid">
                 <?php foreach ($notes as $note): ?>
                     <?php
-                    $is_green = ((int) $note['subject_id'] % 2 === 0);
-                    $accent_class = $is_green ? 'green' : 'blue';
-                    $note_code = fimi_format_code('NT', (int) $note['note_id']);
-                    $plain_text = trim((string) $note['content']);
-                    $preview_text = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
+                    $is_alt         = ((int) $note['subject_id'] % 2 === 0);
+                    $note_code      = fimi_format_code('NT', (int) $note['note_id']);
+                    $plain_text     = trim((string) $note['content']);
+                    $preview_text   = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
                     $formatted_date = date('d F Y', strtotime($note['date_posted']));
                     ?>
-                    <article class="note-card note-card--<?php echo $accent_class; ?>">
+                    <article class="note-card">
                         <div class="note-card-top">
-                            <span class="badge-pill <?php echo $is_green ? 'badge-pill--success' : ''; ?>">
-                                Track: <?php echo e($note['subject_name']); ?>
+                            <span class="badge-pill <?php echo $is_alt ? 'badge-pill--success' : ''; ?>">
+                                <?php echo e($note['subject_name']); ?>
                             </span>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                            </svg>
+                            <span class="curriculum-track-id"><?php echo e($note_code); ?></span>
                         </div>
 
                         <h2><?php echo e($note['topic_title']); ?></h2>
 
-                        <ul class="note-meta-list">
-                            <li>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="12" cy="7" r="4"></circle>
-                                </svg>
-                                <span>Author: <?php echo e($note['author_name']); ?></span>
-                            </li>
-                            <li>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                                </svg>
-                                <span>Date: <?php echo e($formatted_date); ?></span>
-                            </li>
-                        </ul>
-
                         <div class="note-preview-box">
-                            <span class="note-preview-label">Content Preview</span>
-                            <p><?php echo e($preview_text); ?></p>
+                            <p class="note-preview"><?php echo e($preview_text); ?></p>
                         </div>
 
-                        <div class="note-full-body is-hidden">
-                            <span class="note-preview-label">Full Revision Note (<?php echo e($note_code); ?>)</span>
-                            <p><?php echo nl2br(e($plain_text)); ?></p>
+                        <!-- Hidden XSS-safe source text read by the popup reader modal -->
+                        <div class="note-full-source is-hidden" aria-hidden="true"><?php echo e($plain_text); ?></div>
+
+                        <div class="note-meta">
+                            Author: <strong><?php echo e($note['author_name']); ?></strong> &middot; <?php echo e($formatted_date); ?>
                         </div>
 
-                        <div class="note-card-actions">
-                            <button type="button" class="btn btn-outline btn-block toggle-note-btn" aria-expanded="false">
-                                <span aria-hidden="true">&rarr;</span>
-                                <span>Read Full Modular Note</span>
+                        <div class="note-card-footer">
+                            <button type="button"
+                                class="btn btn-tonal btn-pill open-note-reader-btn"
+                                data-note-code="<?php echo e($note_code); ?>"
+                                data-subject-id="<?php echo (int) $note['subject_id']; ?>"
+                                data-subject-name="<?php echo e($note['subject_name']); ?>"
+                                data-is-alt="<?php echo $is_alt ? '1' : '0'; ?>"
+                                data-note-title="<?php echo e($note['topic_title']); ?>"
+                                data-note-author="<?php echo e($note['author_name']); ?>"
+                                data-note-date="<?php echo e($formatted_date); ?>">
+                                Read Full Modular Note
                             </button>
-                            <a href="take_quiz.php?subject_id=<?php echo (int) $note['subject_id']; ?>" class="btn btn-primary btn-block">
-                                Practise Subject Quiz &rarr;
-                            </a>
+                            <a href="take_quiz.php?subject_id=<?php echo (int) $note['subject_id']; ?>" class="btn btn-primary btn-pill">Practise Quiz &rarr;</a>
                         </div>
                     </article>
                 <?php endforeach; ?>
             </section>
         <?php else: ?>
-            <div class="alert alert-warning" role="status">
-                <span>No revision notes matched your selected subject or keyword.</span>
+            <div class="empty-state">
+                <div class="empty-state-icon" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                    </svg>
+                </div>
+                <h3>No matching revision notes</h3>
+                <p>No revision notes matched your selected subject or keyword filter.</p>
+                <a href="view_notes.php" class="btn btn-primary btn-pill">Show All Notes</a>
             </div>
         <?php endif; ?>
 
-        <p class="notes-collab-foot">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="9 12 11 14 15 10"></polyline>
-            </svg>
-            <span>Prepared in collaboration with Ranjenii Subramaniam, International School.</span>
+        <p class="text-muted mt-2" style="text-align:center; font-size:0.84rem;">
+            Prepared in collaboration with Ranjenii Subramaniam, International School.
         </p>
     </div>
 </main>
 
+<!-- M3E Popup Modal: Full Modular Note Reader -->
+<dialog id="noteReaderModal" class="m3e-dialog m3e-dialog--form" aria-labelledby="readerNoteTitle" data-backdrop-close="true">
+    <div class="m3e-dialog-card m3e-dialog-card--form">
+        <div class="m3e-dialog-header">
+            <div style="min-width:0;">
+                <span class="eyebrow" style="margin-bottom:0.2rem;">
+                    Full Revision Note &middot; <span id="readerNoteCode"></span>
+                </span>
+                <h2 id="readerNoteTitle">Modular Revision Note</h2>
+            </div>
+            <div class="m3e-dialog-header-actions">
+                <button type="button" class="icon-close-btn" data-modal-close="noteReaderModal" data-autofocus aria-label="Close note reader">&times;</button>
+            </div>
+        </div>
+
+        <div class="m3e-dialog-body">
+            <div class="note-reader-meta">
+                <span id="readerNoteSubject" class="badge-pill"></span>
+                <span>Author: <strong id="readerNoteAuthor"></strong></span>
+                <span aria-hidden="true">&middot;</span>
+                <span id="readerNoteDate"></span>
+            </div>
+
+            <div id="readerNoteContent" class="note-reader-body"></div>
+
+            <div class="note-reader-actions">
+                <button type="button" class="btn btn-tonal btn-pill" data-modal-close="noteReaderModal">Close</button>
+                <a id="readerQuizLink" href="take_quiz.php" class="btn btn-primary btn-pill">Practise Quiz &rarr;</a>
+            </div>
+        </div>
+    </div>
+</dialog>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
