@@ -2,7 +2,7 @@
 
 /**
  * FiMi (FitMind) - Hardened Session, CSRF, Audit & RBAC Middleware
- * Aligned with DITU3934 Lecture 10 (Slides 5, 7, 8, 10, 12, 14) & Lab 10 (SEC-01/SEC-02)
+ * Aligned with develop branch contract & Material 3 Expressive 403 UI
  */
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -15,13 +15,13 @@ if (!headers_sent()) {
 }
 
 if (!defined('FIMI_SESSION_TIMEOUT')) {
-    define('FIMI_SESSION_TIMEOUT', 1800); // 30 minutes idle timeout
+    define('FIMI_SESSION_TIMEOUT', 1800);
 }
 if (!defined('FIMI_BCRYPT_COST')) {
-    define('FIMI_BCRYPT_COST', 12); // Lecture 10 Slide 7-8 adaptive work factor
+    define('FIMI_BCRYPT_COST', 12);
 }
 if (!defined('FIMI_MAX_LOGIN_FAILS')) {
-    define('FIMI_MAX_LOGIN_FAILS', 5); // Lecture 10 Slide 14: 5 fails per 15 mins
+    define('FIMI_MAX_LOGIN_FAILS', 5);
 }
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -31,9 +31,9 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_strict_mode', '1');
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/',
-        'domain' => '',
-        'secure' => $is_https,
+        'path'     => '/',
+        'domain'   => '',
+        'secure'   => $is_https,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -98,10 +98,10 @@ function fimi_clear_session(): void
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
         setcookie(session_name(), '', [
-            'expires' => time() - 42000,
-            'path' => $params['path'],
-            'domain' => $params['domain'],
-            'secure' => $params['secure'],
+            'expires'  => time() - 42000,
+            'path'     => $params['path'],
+            'domain'   => $params['domain'],
+            'secure'   => $params['secure'],
             'httponly' => $params['httponly'],
             'samesite' => $params['samesite'] ?? 'Lax',
         ]);
@@ -122,8 +122,8 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
     }
 
     $ip_address = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
-    $action = substr($action_type, 0, 60);
-    $target = $target_entity !== null ? substr($target_entity, 0, 50) : null;
+    $action     = substr($action_type, 0, 60);
+    $target     = $target_entity !== null ? substr($target_entity, 0, 50) : null;
 
     try {
         if ($db_handle instanceof PDO) {
@@ -132,35 +132,34 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
                  VALUES (:uid, :action, :target, :ip)'
             );
             $stmt->execute([
-                ':uid' => $user_id,
+                ':uid'    => $user_id,
                 ':action' => $action,
                 ':target' => $target,
-                ':ip' => $ip_address,
+                ':ip'     => $ip_address,
             ]);
         } elseif ($db_handle instanceof mysqli) {
             $stmt = $db_handle->prepare(
                 'INSERT INTO audit_log (user_id, action_type, target_entity, ip_address)
                  VALUES (?, ?, ?, ?)'
             );
-            $stmt->bind_param('isss', $user_id, $action, $target, $ip_address);
-            $stmt->execute();
-            $stmt->close();
+            if ($stmt) {
+                $stmt->bind_param('isss', $user_id, $action, $target, $ip_address);
+                $stmt->execute();
+                $stmt->close();
+            }
         }
     } catch (Throwable $e) {
         error_log('[FiMi Audit Log Error] ' . $e->getMessage());
     }
 }
 
-/**
- * DB-backed 15-minute brute-force check using immutable audit_log (Lecture 10 Slide 14).
- */
 function fimi_is_login_locked($db_handle, string $email): bool
 {
     if (!($db_handle instanceof PDO)) {
         return false;
     }
 
-    $ip = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
+    $ip     = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
     $target = substr('email:' . strtolower($email), 0, 50);
 
     try {
@@ -176,7 +175,7 @@ function fimi_is_login_locked($db_handle, string $email): bool
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $email_fails = (int) ($row['email_fails'] ?? 0);
-        $ip_fails = (int) ($row['ip_fails'] ?? 0);
+        $ip_fails    = (int) ($row['ip_fails'] ?? 0);
 
         return ($email_fails >= FIMI_MAX_LOGIN_FAILS || $ip_fails >= (FIMI_MAX_LOGIN_FAILS * 2));
     } catch (Throwable $e) {
@@ -184,9 +183,6 @@ function fimi_is_login_locked($db_handle, string $email): bool
     }
 }
 
-/**
- * Render an HTTP 403 Forbidden page for cross-role ACL denials (Lecture 10 Slide 12 & Lab 10 SEC-02).
- */
 function fimi_render_forbidden(string $base): void
 {
     http_response_code(403);
@@ -194,16 +190,22 @@ function fimi_render_forbidden(string $base): void
         ? $base . 'teacher/dashboard.php'
         : $base . 'student/dashboard.php';
 
-    $page_title = '403 Forbidden | FiMi (FitMind)';
+    $page_title  = '403 Forbidden | FiMi (FitMind)';
     $page_layout = (fimi_current_role() === 'Teacher') ? 'teacher' : 'student';
     require_once __DIR__ . '/header.php';
 ?>
     <main class="auth-page-section">
-        <div class="container" style="display:flex; justify-content:center;">
+        <div class="container auth-container-center">
             <article class="auth-card" style="text-align:center;">
-                <span class="badge-pill badge-pill--danger badge-pill--uppercase" style="margin-bottom:1rem;">HTTP 403 &middot; Forbidden</span>
+                <div class="icon-tile icon-tile--danger" style="margin-inline:auto;" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </div>
+                <span class="badge-pill badge-pill--danger badge-pill--uppercase" style="margin-bottom:0.85rem;">HTTP 403 &middot; Forbidden</span>
                 <h1 class="auth-card-title">Access Denied</h1>
-                <div class="auth-title-bar" style="margin-left:auto; margin-right:auto;"></div>
+                <div class="auth-title-bar" style="margin-inline:auto;" aria-hidden="true"></div>
                 <p class="auth-subtitle">
                     Your account role (<strong><?php echo e(fimi_current_role()); ?></strong>) does not have
                     permission to access this resource. This attempt has been recorded in the security audit log.
@@ -217,9 +219,6 @@ function fimi_render_forbidden(string $base): void
     exit;
 }
 
-/**
- * Enforce AuthN (302 -> login.php) and AuthZ/RBAC (403 Forbidden + audit_log).
- */
 function fimi_require_auth(string $required_role = '', bool $expect_json = false): void
 {
     $base = fimi_base_path();
@@ -227,7 +226,6 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Pragma: no-cache');
 
-    // Gate 1: Authenticate
     if (empty($_SESSION['user_id']) || empty($_SESSION['role'])) {
         if ($expect_json) {
             http_response_code(401);
@@ -239,7 +237,6 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
         exit;
     }
 
-    // Idle timeout check
     if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > FIMI_SESSION_TIMEOUT) {
         fimi_clear_session();
         if ($expect_json) {
@@ -252,7 +249,6 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
         exit;
     }
 
-    // User-Agent hijack mitigation (Lecture 10 Slide 10)
     if (isset($_SESSION['user_agent']) && $_SESSION['user_agent'] !== fimi_current_user_agent()) {
         $db_handle = $GLOBALS['pdo'] ?? ($GLOBALS['conn'] ?? null);
         fimi_audit_log($db_handle, (int) $_SESSION['user_id'], 'SESSION_UA_MISMATCH', 'user:' . (int) $_SESSION['user_id']);
@@ -267,8 +263,7 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
         exit;
     }
 
-    // Live DB account check
-    $uid = (int) $_SESSION['user_id'];
+    $uid       = (int) $_SESSION['user_id'];
     $db_handle = $GLOBALS['pdo'] ?? ($GLOBALS['conn'] ?? null);
 
     if ($db_handle instanceof PDO) {
@@ -290,14 +285,13 @@ function fimi_require_auth(string $required_role = '', bool $expect_json = false
                 exit;
             }
 
-            $_SESSION['role'] = $row['role'];
+            $_SESSION['role']      = $row['role'];
             $_SESSION['full_name'] = $row['full_name'];
         } catch (Throwable $e) {
             error_log('[FiMi Auth Check Error] ' . $e->getMessage());
         }
     }
 
-    // Gate 2: Authorize Role (ACL)
     if ($required_role !== '' && fimi_current_role() !== $required_role) {
         $script_name = basename($_SERVER['SCRIPT_NAME'] ?? 'unknown');
         fimi_audit_log($db_handle, $uid, 'RBAC_DENIED', substr('page:' . $script_name, 0, 50));

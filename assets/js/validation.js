@@ -1,395 +1,660 @@
 /**
- * FiMi (FitMind) - Client-Side DOM Validation & M3E Interactions
- * Compatible with jQuery 4.0.0
+ * FiMi (FitMind) — Client-Side Validation & Material 3 Expressive Interactions
+ * Fully Compatible with jQuery 4.0.0+ (Zero External CDN Dependencies)
  */
 (function ($) {
-    'use strict';
+    "use strict";
 
-    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    var ACCENTS = ["blue", "emerald", "violet", "amber"];
+    var ACCENT_LABELS = {
+        blue: "Academic Blue",
+        emerald: "Emerald Scholar",
+        violet: "Violet Studio",
+        amber: "Terracotta Warm"
+    };
+    var snackbarTimer = null;
 
-    function showError($box, $textEl, message) {
-        $textEl.text(message);
-        $box.removeClass('is-hidden');
+    // Native replacement for jQuery.trim() (removed in jQuery 4.0.0)
+    function trimStr(val) {
+        return String(val == null ? "" : val).trim();
     }
 
-    function clearError($box, $textEl) {
-        $textEl.text('');
-        $box.addClass('is-hidden');
+    function showSnackbar(message) {
+        var $bar = $("#fimiSnackbar");
+        if (!$bar.length) return;
+        $bar.text(message).addClass("is-visible");
+        clearTimeout(snackbarTimer);
+        snackbarTimer = setTimeout(function () {
+            $bar.removeClass("is-visible");
+        }, 2800);
     }
 
-    function applyTheme(theme) {
-        const nextTheme = theme === 'dark' ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-theme', nextTheme);
+    function showLoader(label) {
+        var $ov = $("#fimiLoader");
+        if (!$ov.length) return;
+        if (label) $("#fimiLoaderLabel").text(label);
+        $ov.removeClass("is-hidden");
+    }
 
-        const metaTheme = document.querySelector('meta[name="theme-color"]');
-        if (metaTheme) {
-            metaTheme.setAttribute('content', nextTheme === 'dark' ? '#0d121d' : '#1a56db');
+    function hideLoader() {
+        $("#fimiLoader").addClass("is-hidden");
+    }
+
+    function setTheme(theme, silent) {
+        var next = theme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        $("#themeToggle, #themeToggleBtn")
+            .attr("aria-pressed", next === "dark" ? "true" : "false")
+            .attr("aria-label", next === "dark" ? "Switch to light mode" : "Switch to dark mode");
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", next === "dark" ? "#0c111c" : "#1a56db");
+        try { localStorage.setItem("fimi-theme", next); } catch (e) {}
+        if (!silent) showSnackbar(next === "dark" ? "Dark expressive theme active" : "Light expressive theme active");
+    }
+
+    function setAccent(accent, silent) {
+        var next = ACCENTS.indexOf(accent) !== -1 ? accent : "blue";
+        document.documentElement.setAttribute("data-accent", next);
+        $(".palette-swatch-btn").removeClass("is-selected").attr("aria-checked", "false");
+        $('.palette-swatch-btn[data-accent-choice="' + next + '"]')
+            .addClass("is-selected")
+            .attr("aria-checked", "true");
+        try { localStorage.setItem("fimi-accent", next); } catch (e) {}
+        if (!silent) showSnackbar("Palette switched to " + (ACCENT_LABELS[next] || next));
+    }
+
+    function isValidEmail(email) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    }
+
+    function clearFieldErrors($form) {
+        $form.find(".is-invalid").removeClass("is-invalid").removeAttr("aria-invalid");
+    }
+
+    function flagField($field) {
+        $field.addClass("is-invalid").attr("aria-invalid", "true");
+    }
+
+    function showAlert($box, $textEl, msg) {
+        if ($textEl && $textEl.length) $textEl.text(msg);
+        $box.removeClass("is-hidden").show();
+    }
+
+    function hideAlert($box) {
+        $box.addClass("is-hidden").hide();
+    }
+
+    function prefersReducedMotion() {
+        return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    var wavePhase = 0;
+    var waveRaf = null;
+    var lastPct = 0;
+
+    function buildWavyPath(pct, phase) {
+        var $svg = $("#quizWavySvg");
+        if (!$svg.length) return;
+        var width = 400;
+        var midY = 11;
+        var clamped = Math.max(0, Math.min(100, pct));
+        var activeEnd = (width * clamped) / 100;
+        var gap = clamped > 0 && clamped < 100 ? 10 : 0;
+        var $track = $("#quizWavyTrack");
+        var $active = $("#quizWavyPath");
+        var $stop = $("#quizWavyStop");
+
+        if ($track.length) {
+            $track.attr({ x1: Math.min(width - 4, activeEnd + gap), x2: width - 4, y1: midY, y2: midY });
+            $track.css("opacity", clamped >= 99.5 ? "0" : "1");
+        }
+        if ($stop.length) {
+            $stop.attr({ cx: width - 4, cy: midY }).toggleClass("is-complete", clamped >= 100);
+        }
+        if (clamped <= 0) {
+            $active.attr("d", "").removeClass("is-complete");
+            return;
         }
 
-        const $btn = $('#themeToggleBtn');
-        if ($btn.length) {
-            $btn.attr('aria-label', nextTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-            $btn.attr('aria-pressed', nextTheme === 'dark' ? 'true' : 'false');
+        var isComplete = clamped >= 100;
+        $active.toggleClass("is-complete", isComplete);
+        var amp = isComplete ? 0 : Math.min(5.2, Math.sin((clamped / 100) * Math.PI) * 7 + 1.8);
+        var freq = 0.14;
+        var d = "";
+        for (var x = 4; x <= activeEnd; x += 5) {
+            d += (x === 4 ? "M" : "L") + x.toFixed(1) + " " + (midY + Math.sin(x * freq + phase) * amp).toFixed(1) + " ";
+        }
+        if (activeEnd > 4) {
+            d += "L" + activeEnd.toFixed(1) + " " + (midY + Math.sin(activeEnd * freq + phase) * amp).toFixed(1);
+        }
+        $active.attr("d", d.trim());
+    }
+
+    function animateWaveLoop() {
+        if (prefersReducedMotion() || lastPct <= 0 || lastPct >= 100 || !$("#quizWavySvg").length) {
+            waveRaf = null;
+            return;
+        }
+        wavePhase += 0.085;
+        buildWavyPath(lastPct, wavePhase);
+        waveRaf = window.requestAnimationFrame(animateWaveLoop);
+    }
+
+    function getQuizCardChip($card) {
+        var qid = $card.data("qid");
+        var qnum = $card.data("qnum") || $card.data("question-number");
+        var $chip = qid ? $('.quiz-jump-chip[data-jump-target="qcard-' + qid + '"]') : $();
+        if (!$chip.length && qnum) $chip = $('.quiz-jump-chip[data-jump-target="' + qnum + '"]');
+        return $chip;
+    }
+
+    function updateQuizProgressBar() {
+        var $cards = $(".question-card, .quiz-question-card");
+        var total = $cards.length;
+        if (!total) return;
+        var answered = 0;
+        $cards.each(function () {
+            var $card = $(this);
+            var isDone = $card.find('input[type="radio"]:checked').length > 0;
+            $card.toggleClass("is-answered", isDone);
+            var $chip = getQuizCardChip($card);
+            $chip.toggleClass("is-answered", isDone);
+            if (isDone) {
+                answered += 1;
+                $card.removeClass("is-unanswered-error");
+                $chip.removeClass("is-missing");
+            }
+        });
+        var pct = Math.round((answered / total) * 100);
+        lastPct = pct;
+        $("#quizProgressBar").css("width", pct + "%");
+        $("#quizProgressText").text(answered + " / " + total + " answered");
+        $("#quizProgressPct").text(pct + "%");
+        buildWavyPath(pct, wavePhase);
+        if (!prefersReducedMotion() && pct > 0 && pct < 100 && !waveRaf) {
+            waveRaf = window.requestAnimationFrame(animateWaveLoop);
+        }
+    }
+
+    function openM3eModal(modalId) {
+        var el = document.getElementById(modalId);
+        if (!el) return;
+
+        var $el = $(el);
+        clearFieldErrors($el.find("form"));
+        $el.find(".alert-danger").each(function () {
+            if (!trimStr($(this).text())) {
+                hideAlert($(this));
+            }
+        });
+
+        if (typeof el.showModal === "function") {
+            if (!el.open) {
+                el.showModal();
+            }
+        } else {
+            el.setAttribute("open", "open");
+        }
+
+        var $focusEl = $el.find("[data-autofocus], input:not([type='hidden']), textarea, select").first();
+        if ($focusEl.length) {
+            setTimeout(function () { $focusEl.trigger("focus"); }, 40);
+        }
+    }
+
+    function closeM3eModal(modalId) {
+        var el = document.getElementById(modalId);
+        if (!el) return;
+        if (typeof el.close === "function") {
+            if (el.open) el.close();
+        } else {
+            el.removeAttribute("open");
         }
     }
 
     $(function () {
-        /* 0. M3E Floating Header Scroll Elevation */
-        const $siteHeader = $('#siteHeader');
-        if ($siteHeader.length) {
-            const syncHeaderScroll = function () {
-                $siteHeader.toggleClass('is-scrolled', window.scrollY > 10);
-            };
-            syncHeaderScroll();
-            $(window).on('scroll', syncHeaderScroll);
+        setTheme(document.documentElement.getAttribute("data-theme") || "light", true);
+        setAccent(document.documentElement.getAttribute("data-accent") || "blue", true);
+        $(".m3e-ring-fill[data-target-offset]").each(function () {
+            var $el = $(this);
+            setTimeout(function () {
+                $el.css("stroke-dashoffset", $el.attr("data-target-offset"));
+            }, 90);
+        });
+        window.addEventListener("pageshow", hideLoader);
+
+        // Generic M3E form modal triggers & auto-open (edit mode / new=1 / server error)
+        $(document).on("click", "[data-modal-open]", function (e) {
+            e.preventDefault();
+            var targetId = String($(this).data("modal-open") || "");
+            if (targetId) openM3eModal(targetId);
+        });
+
+        $(document).on("click", "[data-modal-close]", function (e) {
+            e.preventDefault();
+            var targetId = String($(this).data("modal-close") || "");
+            if (targetId) closeM3eModal(targetId);
+        });
+
+        $("dialog.m3e-dialog--form").each(function () {
+            var dlg = this;
+            var cancelUrl = dlg.getAttribute("data-cancel-url");
+            if (cancelUrl) {
+                dlg.addEventListener("cancel", function (e) {
+                    e.preventDefault();
+                    window.location.href = cancelUrl;
+                });
+            }
+            // Allow dismissing read-only modals (like Note Reader) by clicking the scrim backdrop
+            if (dlg.getAttribute("data-backdrop-close") === "true") {
+                dlg.addEventListener("click", function (e) {
+                    if (e.target === dlg) {
+                        closeM3eModal(dlg.id);
+                    }
+                });
+            }
+            if (dlg.getAttribute("data-auto-open") === "true" && !dlg.open) {
+                if (typeof dlg.showModal === "function") {
+                    dlg.showModal();
+                } else {
+                    dlg.setAttribute("open", "open");
+                }
+            }
+        });
+
+        // Student Note Reader Popup Modal (replaces broken inline slideDown)
+        $(document).on("click", ".open-note-reader-btn", function () {
+            var $btn = $(this);
+            var $card = $btn.closest(".note-card");
+            var sourceEl = $card.find(".note-full-source")[0];
+            var bodyText = sourceEl ? (sourceEl.textContent || "") : "";
+            var subjectId = String($btn.attr("data-subject-id") || "");
+            var isAlt = $btn.attr("data-is-alt") === "1";
+
+            $("#readerNoteCode").text($btn.attr("data-note-code") || "");
+            $("#readerNoteTitle").text($btn.attr("data-note-title") || "Modular Revision Note");
+            $("#readerNoteAuthor").text($btn.attr("data-note-author") || "");
+            $("#readerNoteDate").text($btn.attr("data-note-date") || "");
+
+            var $subBadge = $("#readerNoteSubject");
+            $subBadge.text($btn.attr("data-subject-name") || "");
+            $subBadge.toggleClass("badge-pill--success", isAlt);
+
+            var contentEl = document.getElementById("readerNoteContent");
+            if (contentEl) {
+                contentEl.textContent = bodyText;
+            }
+
+            var $quizLink = $("#readerQuizLink");
+            if ($quizLink.length) {
+                $quizLink.attr("href", "take_quiz.php" + (subjectId ? "?subject_id=" + encodeURIComponent(subjectId) : ""));
+            }
+
+            var bodyWrap = document.querySelector("#noteReaderModal .m3e-dialog-body");
+            if (bodyWrap) bodyWrap.scrollTop = 0;
+
+            openM3eModal("noteReaderModal");
+        });
+
+        var $header = $(".site-header");
+        function syncScroll() {
+            if ($header.length) $header.toggleClass("is-scrolled", window.scrollY > 12);
+        }
+        syncScroll();
+        $(window).on("scroll", syncScroll);
+
+        $("#themeToggle, #themeToggleBtn").on("click", function () {
+            setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark", false);
+        });
+
+        var $pBtn = $("#paletteMenuBtn");
+        var $pPop = $("#palettePopover");
+        $pBtn.on("click", function (e) {
+            e.stopPropagation();
+            var open = $pPop.hasClass("is-hidden");
+            $(".m3e-split-menu").addClass("is-hidden");
+            $(".m3e-split-btn").removeClass("is-open");
+            $pPop.toggleClass("is-hidden", !open);
+            $pBtn.attr("aria-expanded", open ? "true" : "false");
+        });
+        $(".palette-swatch-btn").on("click", function () {
+            setAccent($(this).data("accent-choice"), false);
+            $pPop.addClass("is-hidden");
+            $pBtn.attr("aria-expanded", "false");
+        });
+
+        $(".m3e-split-trail").on("click", function (e) {
+            e.stopPropagation();
+            var $wrap = $(this).closest(".m3e-split-btn");
+            var open = !$wrap.hasClass("is-open");
+            $(".m3e-split-btn").removeClass("is-open");
+            $(".m3e-split-menu").addClass("is-hidden");
+            $pPop.addClass("is-hidden");
+            $pBtn.attr("aria-expanded", "false");
+            $wrap.toggleClass("is-open", open);
+            $wrap.find(".m3e-split-menu").toggleClass("is-hidden", !open);
+            $(this).attr("aria-expanded", open ? "true" : "false");
+        });
+
+        $("#fimiFabToggle").on("click", function (e) {
+            e.stopPropagation();
+            var $wrap = $("#fimiFabWrap");
+            var open = !$wrap.hasClass("is-open");
+            $wrap.toggleClass("is-open", open);
+            $(this).attr("aria-expanded", open ? "true" : "false");
+        });
+
+        function closeMenus() {
+            $pPop.addClass("is-hidden");
+            $pBtn.attr("aria-expanded", "false");
+            $(".m3e-split-btn").removeClass("is-open");
+            $(".m3e-split-menu").addClass("is-hidden");
+            $(".m3e-split-trail").attr("aria-expanded", "false");
+            $("#fimiFabWrap").removeClass("is-open");
+            $("#fimiFabToggle").attr("aria-expanded", "false");
+        }
+        $(document).on("click", closeMenus);
+        $pPop.add(".m3e-split-menu, #fimiFabWrap").on("click", function (e) { e.stopPropagation(); });
+        $(document).on("keydown", function (e) { if (e.key === "Escape") closeMenus(); });
+
+        $(document).on("click", "a[data-loader-label], button[data-loader-label]", function () {
+            var label = $(this).data("loader-label");
+            if (label) {
+                showLoader(label);
+                setTimeout(hideLoader, 2400);
+            }
+        });
+
+        $(".toggle-password").on("click", function () {
+            var raw = String($(this).data("target") || "");
+            if (!raw) return;
+            var $input = $(raw.charAt(0) === "#" ? raw : "#" + raw);
+            if (!$input.length) return;
+            var isPw = $input.attr("type") === "password";
+            $input.attr("type", isPw ? "text" : "password");
+            $(this).attr("aria-pressed", isPw ? "true" : "false")
+                   .attr("aria-label", isPw ? "Hide password" : "Show password");
+        });
+
+        $("#password").on("input", function () {
+            var val = $(this).val();
+            var $bar = $("#pwStrengthBar");
+            var $lbl = $("#pwStrengthLabel");
+            if (!$bar.length) return;
+            var score = 0;
+            if (val.length >= 8) score += 1;
+            if (val.length >= 12) score += 1;
+            if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score += 1;
+            if (/\d/.test(val) || /[^A-Za-z0-9]/.test(val)) score += 1;
+            var widths = ["0%", "28%", "55%", "80%", "100%"];
+            var labels = ["Minimum 8 characters required", "Weak", "Fair", "Strong", "Excellent"];
+            var colors = [
+                "var(--md-sys-color-error)",
+                "var(--md-sys-color-error)",
+                "var(--md-sys-color-warning)",
+                "var(--md-sys-color-primary)",
+                "var(--md-sys-color-success)"
+            ];
+            $bar.css({ width: widths[score], backgroundColor: colors[score] });
+            $lbl.text(labels[score]);
+        });
+
+        $(".search-clear-btn").on("click", function () {
+            var raw = String($(this).data("clear-target") || "");
+            if (!raw) return;
+            $(raw.charAt(0) === "#" ? raw : "#" + raw).val("").trigger("focus");
+        });
+
+        $(document).on("input change", ".is-invalid", function () {
+            $(this).removeClass("is-invalid").removeAttr("aria-invalid");
+        });
+
+        $("#inquiryForm").on("submit", function (e) {
+            var $form = $(this);
+            var $err = $("#inquiryErrorBox");
+            var $txt = $("#inquiryErrorText");
+            clearFieldErrors($form);
+            hideAlert($err);
+            var name = trimStr($("#sender_name").val());
+            var email = trimStr($("#sender_email").val());
+            var msg = trimStr($("#message").val());
+            if (!name || !email || !msg) {
+                if (!name) flagField($("#sender_name"));
+                if (!email) flagField($("#sender_email"));
+                if (!msg) flagField($("#message"));
+                showAlert($err, $txt, "Please fill in your name, email address, and message before submitting.");
+                e.preventDefault();
+                return false;
+            }
+            if (!isValidEmail(email)) {
+                flagField($("#sender_email"));
+                showAlert($err, $txt, "Please enter a valid email address.");
+                e.preventDefault();
+                return false;
+            }
+            if (msg.length < 5) {
+                flagField($("#message"));
+                showAlert($err, $txt, "Please enter an inquiry message (at least 5 characters).");
+                e.preventDefault();
+                return false;
+            }
+            showLoader("Sending inquiry…");
+            return true;
+        });
+
+        $("#loginForm").on("submit", function (e) {
+            var $form = $(this);
+            var $err = $("#loginErrorBox");
+            var $txt = $("#loginErrorText");
+            clearFieldErrors($form);
+            hideAlert($err);
+            var email = trimStr($("#login_email").val());
+            var pw = String($("#login_password").val() || "");
+            if (!email || !pw) {
+                if (!email) flagField($("#login_email"));
+                if (!pw) flagField($("#login_password"));
+                showAlert($err, $txt, "Please enter both your email address and password.");
+                e.preventDefault();
+                return false;
+            }
+            if (!isValidEmail(email)) {
+                flagField($("#login_email"));
+                showAlert($err, $txt, "Please enter a valid email address format.");
+                e.preventDefault();
+                return false;
+            }
+            showLoader("Signing you in…");
+            return true;
+        });
+
+        $("#registerForm").on("submit", function (e) {
+            var $form = $(this);
+            var $err = $("#registerErrorBox");
+            var $txt = $("#registerErrorText");
+            clearFieldErrors($form);
+            hideAlert($err);
+            var name = trimStr($("#full_name").val());
+            var email = trimStr($("#email").val());
+            var pw = String($("#password").val() || "");
+            var cpw = String($("#confirm_password").val() || "");
+            if (!name || !email || !pw || !cpw) {
+                if (!name) flagField($("#full_name"));
+                if (!email) flagField($("#email"));
+                if (!pw) flagField($("#password"));
+                if (!cpw) flagField($("#confirm_password"));
+                showAlert($err, $txt, "All fields are required to create a student account.");
+                e.preventDefault();
+                return false;
+            }
+            if (name.length < 2) {
+                flagField($("#full_name"));
+                showAlert($err, $txt, "Please enter your full name (2 to 100 characters).");
+                e.preventDefault();
+                return false;
+            }
+            if (!isValidEmail(email)) {
+                flagField($("#email"));
+                showAlert($err, $txt, "Please enter a valid email address format.");
+                e.preventDefault();
+                return false;
+            }
+            if (pw.length < 8) {
+                flagField($("#password"));
+                showAlert($err, $txt, "Password must be at least 8 characters long.");
+                e.preventDefault();
+                return false;
+            }
+            if (pw !== cpw) {
+                flagField($("#confirm_password"));
+                showAlert($err, $txt, "Password and Confirm Password do not match.");
+                e.preventDefault();
+                return false;
+            }
+            showLoader("Creating student account…");
+            return true;
+        });
+
+        if ($("#quizForm").length) {
+            updateQuizProgressBar();
+            $(document).on("change", '#quizForm input[type="radio"]', function () {
+                var $card = $(this).closest(".question-card, .quiz-question-card");
+                $card.find(".option-tile, .quiz-option").removeClass("is-selected");
+                $(this).closest(".option-tile, .quiz-option").addClass("is-selected");
+                updateQuizProgressBar();
+                if ($("#quizForm .is-unanswered-error").length === 0) hideAlert($("#quizValidationAlert"));
+            });
+            $(document).on("click", ".quiz-jump-chip", function () {
+                var key = String($(this).data("jump-target") || "");
+                var target = document.getElementById(key) ||
+                    document.querySelector('[data-question-number="' + key + '"], [data-qnum="' + key + '"]');
+                if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+            });
+            $("#clearQuizBtn").on("click", function () {
+                $('#quizForm input[type="radio"]').prop("checked", false);
+                $("#quizForm .option-tile, #quizForm .quiz-option").removeClass("is-selected");
+                $("#quizForm .question-card, #quizForm .quiz-question-card").removeClass("is-answered is-unanswered-error");
+                $(".quiz-jump-chip").removeClass("is-answered is-missing");
+                hideAlert($("#quizValidationAlert"));
+                updateQuizProgressBar();
+                showSnackbar("Selections cleared");
+            });
+            $("#quizForm").on("submit", function (e) {
+                var missing = [];
+                $(".question-card, .quiz-question-card").each(function () {
+                    var $card = $(this);
+                    var $chip = getQuizCardChip($card);
+                    if ($card.find('input[type="radio"]:checked').length === 0) {
+                        $card.addClass("is-unanswered-error");
+                        $chip.addClass("is-missing");
+                        missing.push({ num: $card.data("qnum") || $card.data("question-number"), el: this });
+                    }
+                });
+                if (missing.length > 0) {
+                    e.preventDefault();
+                    showAlert(
+                        $("#quizValidationAlert"),
+                        $("#quizValidationText"),
+                        "Please answer every question before submitting. Unanswered: Question " +
+                            missing.map(function (m) { return "#" + m.num; }).join(", ") + "."
+                    );
+                    missing[0].el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    return false;
+                }
+                showLoader("Grading your assessment…");
+                return true;
+            });
         }
 
-        /* 0b. M3E Light / Dark Theme Toggle */
-        applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
-
-        $(document).on('click', '#themeToggleBtn', function () {
-            const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-            const next = current === 'dark' ? 'light' : 'dark';
-            applyTheme(next);
-            try {
-                localStorage.setItem('fimi-theme', next);
-            } catch (err) {
-                /* ignore storage restrictions */
+        $("#noteForm").on("submit", function (e) {
+            var $form = $(this);
+            var $err = $("#noteErrorBox");
+            var $txt = $("#noteErrorText");
+            clearFieldErrors($form);
+            hideAlert($err);
+            var sid = $("#note_subject").val();
+            var title = trimStr($("#topic_title").val());
+            var content = trimStr($("#note_content").val());
+            if (!sid || !title || !content) {
+                if (!sid) flagField($("#note_subject"));
+                if (!title) flagField($("#topic_title"));
+                if (!content) flagField($("#note_content"));
+                showAlert($err, $txt, "Please select a subject and enter both a Topic Title and Revision Content.");
+                e.preventDefault();
+                return false;
             }
+            showLoader("Saving revision note…");
+            return true;
         });
 
-        /* 1. Password Visibility Toggle */
-        $(document).on('click', '.toggle-password', function () {
-            const $btn = $(this);
-            const targetSelector = $btn.data('target');
-            const $input = $(targetSelector);
-            if ($input.length) {
-                const isMasked = $input.attr('type') === 'password';
-                $input.attr('type', isMasked ? 'text' : 'password');
-                $btn.attr('aria-pressed', isMasked ? 'true' : 'false');
-                $btn.attr('aria-label', isMasked ? 'Hide password' : 'Show password');
-            }
+        $(document).on("change", '#questionForm input[name="correct_option"]', function () {
+            $("#questionForm .author-option-row").removeClass("is-correct-key");
+            $(this).closest(".author-option-row").addClass("is-correct-key");
         });
 
-        /* 2. Account Registration Form (register.php) */
-        const $registerForm = $('#registerForm');
-        if ($registerForm.length) {
-            const $fullName = $('#full_name');
-            const $email = $('#email');
-            const $password = $('#password');
-            const $confirmPassword = $('#confirm_password');
-            const $errorBox = $('#registerErrorBox');
-            const $errorText = $('#registerErrorText');
+        $("#questionForm").on("submit", function (e) {
+            var $form = $(this);
+            var $err = $("#questionErrorBox");
+            var $txt = $("#questionErrorText");
+            clearFieldErrors($form);
+            hideAlert($err);
+            var prompt = trimStr($("#question_text").val());
+            var exp = trimStr($("#explanation").val());
+            var opts = [$("#option_a"), $("#option_b"), $("#option_c"), $("#option_d")];
+            var missing = false;
+            if (!$("#q_subject").val()) { flagField($("#q_subject")); missing = true; }
+            if (!prompt) { flagField($("#question_text")); missing = true; }
+            opts.forEach(function ($o) { if (!trimStr($o.val())) { flagField($o); missing = true; } });
+            if (!exp) { flagField($("#explanation")); missing = true; }
+            if (missing) {
+                showAlert($err, $txt, "Please complete the question text, all four options (A–D), and the explanatory rationale.");
+                e.preventDefault();
+                return false;
+            }
+            if (!$('#questionForm input[name="correct_option"]:checked').length) {
+                showAlert($err, $txt, "Please select which option (A, B, C, or D) is the correct answer key.");
+                e.preventDefault();
+                return false;
+            }
+            showLoader("Saving question…");
+            return true;
+        });
 
-            function validateRegister(showAllErrors) {
-                const nameVal = ($fullName.val() || '').trim();
-                const emailVal = ($email.val() || '').trim();
-                const passVal = $password.val() || '';
-                const confirmVal = $confirmPassword.val() || '';
-
-                $fullName.removeClass('is-invalid');
-                $email.removeClass('is-invalid');
-                $password.removeClass('is-invalid');
-                $confirmPassword.removeClass('is-invalid');
-
-                if (showAllErrors && nameVal.length < 2) {
-                    $fullName.addClass('is-invalid');
-                    showError($errorBox, $errorText, 'Please enter your full name.');
-                    return false;
-                }
-
-                if (showAllErrors && !EMAIL_REGEX.test(emailVal)) {
-                    $email.addClass('is-invalid');
-                    showError($errorBox, $errorText, 'Please enter a valid email address.');
-                    return false;
-                }
-
-                if ((passVal.length > 0 || confirmVal.length > 0 || showAllErrors) &&
-                    (passVal.length < 8 || passVal !== confirmVal)) {
-                    $password.addClass('is-invalid');
-                    $confirmPassword.addClass('is-invalid');
-                    showError($errorBox, $errorText, 'Password must be at least 8 characters and match confirmation.');
-                    return false;
-                }
-
-                clearError($errorBox, $errorText);
+        var pendingArchiveForm = null;
+        var dialogEl = document.getElementById("fimiConfirmDialog");
+        $(document).on("submit", ".confirm-archive-form", function (e) {
+            var form = this;
+            if (form.dataset.m3eConfirmed === "1") {
+                showLoader("Archiving record…");
                 return true;
             }
-
-            $password.add($confirmPassword).on('input blur', function () {
-                validateRegister(false);
-            });
-
-            $registerForm.on('submit', function (e) {
-                if (!validateRegister(true)) {
-                    e.preventDefault();
-                }
-            });
-        }
-
-        /* 3. Account Login Form (login.php) */
-        const $loginForm = $('#loginForm');
-        if ($loginForm.length) {
-            const $loginEmail = $('#login_email');
-            const $loginPass = $('#login_password');
-            const $loginErrBox = $('#loginErrorBox');
-            const $loginErrText = $('#loginErrorText');
-
-            $loginForm.on('submit', function (e) {
-                const emailVal = ($loginEmail.val() || '').trim();
-                const passVal = $loginPass.val() || '';
-
-                $loginEmail.removeClass('is-invalid');
-                $loginPass.removeClass('is-invalid');
-
-                if (!EMAIL_REGEX.test(emailVal)) {
-                    $loginEmail.addClass('is-invalid');
-                    showError($loginErrBox, $loginErrText, 'Please enter a valid email address.');
-                    e.preventDefault();
-                    return;
-                }
-
-                if (passVal === '') {
-                    $loginPass.addClass('is-invalid');
-                    showError($loginErrBox, $loginErrText, 'Please enter your password.');
-                    e.preventDefault();
-                    return;
-                }
-
-                clearError($loginErrBox, $loginErrText);
-            });
-        }
-
-        /* 4. Public Contact & Inquiry Form (index.php & about.php) */
-        const $inquiryForm = $('#inquiryForm');
-        if ($inquiryForm.length) {
-            const $senderName = $('#sender_name');
-            const $senderEmail = $('#sender_email');
-            const $message = $('#message');
-            const $inqErrorBox = $('#inquiryErrorBox');
-            const $inqErrorText = $('#inquiryErrorText');
-
-            $inquiryForm.on('submit', function (e) {
-                const nameVal = ($senderName.val() || '').trim();
-                const emailVal = ($senderEmail.val() || '').trim();
-                const msgVal = ($message.val() || '').trim();
-
-                $senderName.removeClass('is-invalid');
-                $senderEmail.removeClass('is-invalid');
-                $message.removeClass('is-invalid');
-
-                if (nameVal === '') {
-                    $senderName.addClass('is-invalid');
-                    showError($inqErrorBox, $inqErrorText, 'Please enter your full name.');
-                    e.preventDefault();
-                    return;
-                }
-
-                if (!EMAIL_REGEX.test(emailVal)) {
-                    $senderEmail.addClass('is-invalid');
-                    showError($inqErrorBox, $inqErrorText, 'Please enter a valid email address.');
-                    e.preventDefault();
-                    return;
-                }
-
-                if (msgVal.length < 5) {
-                    $message.addClass('is-invalid');
-                    showError($inqErrorBox, $inqErrorText, 'Please enter an inquiry message (at least 5 characters).');
-                    e.preventDefault();
-                    return;
-                }
-
-                clearError($inqErrorBox, $inqErrorText);
-            });
-        }
-
-        /* 5. Student Revision Notes Full-Text Reader (student/view_notes.php) */
-        if ($('#notesDirectoryGrid').length) {
-            $(document).on('click', '.toggle-note-btn', function () {
-                const $btn = $(this);
-                const $card = $btn.closest('.note-card');
-                const $previewBox = $card.find('.note-preview-box');
-                const $fullBody = $card.find('.note-full-body');
-                const shouldExpand = $fullBody.hasClass('is-hidden');
-
-                $fullBody.toggleClass('is-hidden', !shouldExpand);
-                $previewBox.toggleClass('is-hidden', shouldExpand);
-
-                $btn.attr('aria-expanded', shouldExpand ? 'true' : 'false');
-                $btn.find('span').first().html(shouldExpand ? '&uarr;' : '&rarr;');
-                $btn.find('span').last().text(shouldExpand ? 'Hide Full Modular Note' : 'Read Full Modular Note');
-            });
-        }
-
-        /* 6. Interactive Quiz Live Progress, Jump Pills & Validation (student/take_quiz.php) */
-        const $quizForm = $('#quizForm');
-        if ($quizForm.length) {
-            const $quizAlert = $('#quizValidationAlert');
-            const $quizAlertText = $('#quizValidationText');
-            const $progressBar = $('#quizProgressBar');
-            const $progressText = $('#quizProgressText');
-            const $progressPct = $('#quizProgressPct');
-            const $cards = $quizForm.find('.quiz-question-card');
-            const totalQuestions = $cards.length;
-
-            function syncQuizProgress(flagUnanswered) {
-                let answered = 0;
-
-                $cards.each(function () {
-                    const $card = $(this);
-                    const qNum = $card.data('question-number');
-                    const isAnswered = $card.find('input[type="radio"]:checked').length > 0;
-                    const $chip = $('.quiz-jump-chip[data-jump-target="' + qNum + '"]');
-
-                    if (isAnswered) {
-                        answered += 1;
-                        $card.removeClass('is-invalid');
-                        $chip.addClass('is-answered').removeClass('is-unanswered-flag');
-                    } else {
-                        $chip.removeClass('is-answered');
-                        if (flagUnanswered) {
-                            $card.addClass('is-invalid');
-                            $chip.addClass('is-unanswered-flag');
-                        }
-                    }
-                });
-
-                const pct = totalQuestions > 0 ? Math.round((answered / totalQuestions) * 100) : 0;
-                if ($progressBar.length) {
-                    $progressBar.css('width', pct + '%').toggleClass('is-complete', pct === 100);
-                }
-                if ($progressText.length) {
-                    $progressText.text(answered + ' / ' + totalQuestions + ' answered');
-                }
-                if ($progressPct.length) {
-                    $progressPct.text(pct + '%');
-                }
-                if (answered === totalQuestions && totalQuestions > 0) {
-                    clearError($quizAlert, $quizAlertText);
-                }
+            var msg = $(form).data("confirm-msg") ||
+                ("Archive \"" + ($(form).data("item-label") || "this record") + "\"? It will be hidden from active students.");
+            if (dialogEl && typeof dialogEl.showModal === "function") {
+                e.preventDefault();
+                pendingArchiveForm = form;
+                $("#fimiConfirmMessage").text(msg);
+                dialogEl.showModal();
+                return false;
             }
-
-            syncQuizProgress(false);
-
-            $quizForm.on('change', 'input[type="radio"]', function () {
-                syncQuizProgress(false);
-            });
-
-            $(document).on('click', '.quiz-jump-chip', function () {
-                const targetNum = $(this).data('jump-target');
-                const $targetCard = $quizForm.find('.quiz-question-card[data-question-number="' + targetNum + '"]');
-                if ($targetCard.length) {
-                    $('html, body').animate({ scrollTop: $targetCard.offset().top - 96 }, 240);
-                }
-            });
-
-            $('#clearQuizBtn').on('click', function () {
-                $quizForm.find('input[type="radio"]').prop('checked', false);
-                $cards.removeClass('is-invalid');
-                $('.quiz-jump-chip').removeClass('is-answered is-unanswered-flag');
-                clearError($quizAlert, $quizAlertText);
-                syncQuizProgress(false);
-            });
-
-            $quizForm.on('submit', function (e) {
-                const unansweredNums = [];
-                $cards.each(function () {
-                    const $card = $(this);
-                    if ($card.find('input[type="radio"]:checked').length === 0) {
-                        unansweredNums.push($card.data('question-number'));
-                    }
-                });
-
-                if (unansweredNums.length > 0) {
-                    e.preventDefault();
-                    syncQuizProgress(true);
-                    const msg = 'Please answer all questions before submitting (Unanswered: Question ' +
-                        unansweredNums.join(', ') + ').';
-                    showError($quizAlert, $quizAlertText, msg);
-
-                    const $firstUnanswered = $cards.filter('.is-invalid').first();
-                    if ($firstUnanswered.length) {
-                        $('html, body').animate({ scrollTop: $firstUnanswered.offset().top - 96 }, 260);
-                    }
-                } else {
-                    clearError($quizAlert, $quizAlertText);
-                }
-            });
-        }
-
-        /* 7. Teacher Note Authoring Validation (teacher/manage_notes.php) */
-        const $noteForm = $('#noteForm');
-        if ($noteForm.length) {
-            const $noteErrBox = $('#noteErrorBox');
-            const $noteErrText = $('#noteErrorText');
-
-            $noteForm.on('submit', function (e) {
-                const titleVal = ($('#topic_title').val() || '').trim();
-                const contentVal = ($('#note_content').val() || '').trim();
-
-                $('#topic_title, #note_content').removeClass('is-invalid');
-
-                if (titleVal === '' || contentVal === '') {
-                    if (titleVal === '') $('#topic_title').addClass('is-invalid');
-                    if (contentVal === '') $('#note_content').addClass('is-invalid');
-                    showError($noteErrBox, $noteErrText, 'Please fill in both the Topic Title and Revision Content.');
-                    e.preventDefault();
-                    return;
-                }
-
-                clearError($noteErrBox, $noteErrText);
-            });
-        }
-
-        /* 8. Teacher Question Authoring Validation & Correct-Key Highlight (teacher/manage_questions.php) */
-        const $questionForm = $('#questionForm');
-        if ($questionForm.length) {
-            const $qErrBox = $('#questionErrorBox');
-            const $qErrText = $('#questionErrorText');
-
-            $questionForm.on('change', 'input[name="correct_option"]', function () {
-                $('.author-option-row').removeClass('is-correct-key');
-                $(this).closest('.author-option-row').addClass('is-correct-key');
-            });
-
-            $questionForm.on('submit', function (e) {
-                const qText = ($('#question_text').val() || '').trim();
-                const rationale = ($('#explanation').val() || '').trim();
-                let missingOption = false;
-
-                $questionForm.find('.form-control, .author-opt-input').removeClass('is-invalid');
-
-                $questionForm.find('.author-opt-input').each(function () {
-                    if (($(this).val() || '').trim() === '') {
-                        $(this).addClass('is-invalid');
-                        missingOption = true;
-                    }
-                });
-
-                const hasCorrectKey = $questionForm.find('input[name="correct_option"]:checked').length > 0;
-
-                if (qText === '' || missingOption || !hasCorrectKey || rationale === '') {
-                    if (qText === '') $('#question_text').addClass('is-invalid');
-                    if (rationale === '') $('#explanation').addClass('is-invalid');
-                    showError(
-                        $qErrBox,
-                        $qErrText,
-                        'Please complete the question text, all four options (A-D), the correct answer key, and the explanatory rationale.'
-                    );
-                    e.preventDefault();
-                    return;
-                }
-
-                clearError($qErrBox, $qErrText);
-            });
-        }
-
-        /* 9. Confirmation Prompt for Soft-Archive Forms */
-        $(document).on('submit', '.confirm-archive-form', function (e) {
-            const msg = $(this).data('confirm-msg') || 'Are you sure you want to archive this item?';
             if (!window.confirm(msg)) {
                 e.preventDefault();
+                return false;
             }
+            return true;
+        });
+
+        $("#fimiConfirmCancel").on("click", function () {
+            pendingArchiveForm = null;
+            if (dialogEl && dialogEl.open) dialogEl.close();
+        });
+
+        $("#fimiConfirmAccept").on("click", function () {
+            if (!pendingArchiveForm) return;
+            var form = pendingArchiveForm;
+            pendingArchiveForm = null;
+            form.dataset.m3eConfirmed = "1";
+            if (dialogEl && dialogEl.open) dialogEl.close();
+            form.submit();
         });
     });
-})(jQuery);
+}(jQuery));
