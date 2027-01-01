@@ -21,13 +21,10 @@ function fimi_get_active_subjects(PDO $pdo, bool $with_counts = false): array
 
     $stmt = $pdo->query(
         'SELECT s.subject_id, s.subject_name, s.curriculum_level, s.description,
-                COUNT(DISTINCT CASE WHEN rn.is_active = 1 THEN rn.note_id END) AS note_count,
-                COUNT(DISTINCT CASE WHEN qq.is_active = 1 THEN qq.question_id END) AS question_count
+                (SELECT COUNT(*) FROM revision_note rn WHERE rn.subject_id = s.subject_id AND rn.is_active = 1) AS note_count,
+                (SELECT COUNT(*) FROM quiz_question qq WHERE qq.subject_id = s.subject_id AND qq.is_active = 1) AS question_count
          FROM subject s
-         LEFT JOIN revision_note rn ON rn.subject_id = s.subject_id
-         LEFT JOIN quiz_question qq ON qq.subject_id = s.subject_id
          WHERE s.is_active = 1
-         GROUP BY s.subject_id, s.subject_name, s.curriculum_level, s.description
          ORDER BY s.subject_id ASC'
     );
     return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
@@ -66,6 +63,11 @@ function fimi_save_inquiry(PDO $pdo, ?int $user_id, string $name, string $email,
     $new_id = (int) $pdo->lastInsertId();
     fimi_audit_log($pdo, $user_id, 'INQUIRY_SUBMIT', 'inquiry:' . $new_id);
     return $new_id;
+}
+
+function fimi_count_inquiries(PDO $pdo): int
+{
+    return (int) $pdo->query('SELECT COUNT(*) FROM inquiry')->fetchColumn();
 }
 
 function fimi_search_notes(PDO $pdo, int $subject_id = 0, string $keyword = ''): array
@@ -162,7 +164,6 @@ function fimi_grade_and_record_attempt(
         throw new InvalidArgumentException('invalid_submission');
     }
 
-    // Load authoritative active question pool including populated options
     $q_stmt = $pdo->prepare(
         'SELECT question_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation
          FROM quiz_question
@@ -177,7 +178,6 @@ function fimi_grade_and_record_attempt(
         throw new RuntimeException('No active questions available for this subject.');
     }
 
-    // Reject cherry-picked or stale question_ids[] lists
     $clean_qids = array_values(array_unique(array_filter(
         array_map('intval', $question_ids),
         static fn(int $id): bool => $id > 0
@@ -199,7 +199,6 @@ function fimi_grade_and_record_attempt(
         $valid_keys = array_keys($valid_options);
         $student_ans = strtoupper(trim((string) ($raw_answers[$qid] ?? '')));
 
-        // Server-side enforcement: answer must match one of the populated options for THIS question
         if (!in_array($student_ans, $valid_keys, true)) {
             throw new InvalidArgumentException('incomplete_quiz');
         }
@@ -263,32 +262,177 @@ function fimi_grade_and_record_attempt(
     }
 }
 
-function fimi_count_cohort_logs(PDO $pdo, int $subject_id = 0, string $status = 'all', string $keyword = ''): int
-{
-    $keyword = mb_substr(trim($keyword), 0, 100);
-    $sql = 'SELECT COUNT(*)
-            FROM quiz_attempt qa
-            INNER JOIN user u ON u.user_id = qa.user_id
-            WHERE 1=1';
-    $params = [];
+/* --------------------------------------------------------------------------
+   Teacher Services (Cohort Analytics, Subject Health, Support Watchlist)
+   -------------------------------------------------------------------------- */
 
-    if ($subject_id > 0) {
-        $sql .= ' AND qa.subject_id = :sid';
-        $params[':sid'] = $subject_id;
+function fimi_normalize_iso_date(string $raw): string
+{
+    $raw = trim($raw);
+    if ($raw === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+        return '';
     }
-    if ($status === 'flagged') {
-        $sql .= ' AND qa.score_percentage < 50.00';
-    }
-    if ($keyword !== '') {
-        $like = '%' . $keyword . '%';
-        $sql .= ' AND (u.full_name LIKE :kw1 OR u.email LIKE :kw2)';
-        $params[':kw1'] = $like;
-        $params[':kw2'] = $like;
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+    return ($dt && $dt->format('Y-m-d') === $raw) ? $raw : '';
+}
+
+function fimi_get_subject_cohort_stats(PDO $pdo): array
+{
+    $stmt = $pdo->query(
+        'SELECT
+            s.subject_id,
+            s.subject_name,
+            s.curriculum_level,
+            (SELECT COUNT(*) FROM revision_note rn WHERE rn.subject_id = s.subject_id AND rn.is_active = 1) AS active_notes,
+            (SELECT COUNT(*) FROM quiz_question qq WHERE qq.subject_id = s.subject_id AND qq.is_active = 1) AS active_questions,
+            (SELECT COUNT(*) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id) AS total_attempts,
+            (SELECT COALESCE(AVG(qa.score_percentage), 0) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id) AS avg_score,
+            (SELECT COALESCE(SUM(CASE WHEN qa.score_percentage < 50.00 THEN 1 ELSE 0 END), 0) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id) AS flagged_attempts
+         FROM subject s
+         WHERE s.is_active = 1
+         ORDER BY s.subject_id ASC'
+    );
+    return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+}
+
+function fimi_get_students_needing_support(PDO $pdo, int $limit = 8): array
+{
+    $sql = "SELECT qa.attempt_id, qa.user_id AS student_uid, qa.subject_id,
+                   qa.score_percentage, qa.correct_count, qa.total_question, qa.attempt_date,
+                   u.full_name AS student_name, u.email AS student_email,
+                   s.subject_name
+            FROM quiz_attempt qa
+            INNER JOIN (
+                SELECT user_id, subject_id,
+                       MAX(CONCAT(DATE_FORMAT(attempt_date, '%Y-%m-%d %H:%i:%s'), '-', LPAD(attempt_id, 10, '0'))) AS latest_key
+                FROM quiz_attempt
+                GROUP BY user_id, subject_id
+            ) latest
+                ON latest.user_id = qa.user_id
+               AND latest.subject_id = qa.subject_id
+               AND latest.latest_key = CONCAT(DATE_FORMAT(qa.attempt_date, '%Y-%m-%d %H:%i:%s'), '-', LPAD(qa.attempt_id, 10, '0'))
+            INNER JOIN user u ON u.user_id = qa.user_id
+            INNER JOIN subject s ON s.subject_id = qa.subject_id
+            WHERE u.is_active = 1
+              AND u.role = 'Student'
+              AND qa.score_percentage < 50.00
+            ORDER BY qa.score_percentage ASC, qa.attempt_date DESC";
+
+    if ($limit > 0) {
+        $sql .= ' LIMIT :lim';
     }
 
     $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    if ($limit > 0) {
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+    }
+    $stmt->execute();
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function fimi_build_cohort_where(
+    int $subject_id,
+    string $status,
+    string $keyword,
+    string $date_from,
+    string $date_to
+): array {
+    $clauses = ['1=1'];
+    $params = [];
+
+    if ($subject_id > 0) {
+        $clauses[] = 'qa.subject_id = :sid';
+        $params[':sid'] = [$subject_id, PDO::PARAM_INT];
+    }
+
+    match ($status) {
+        'flagged' => $clauses[] = 'qa.score_percentage < 50.00',
+        'passed' => $clauses[] = 'qa.score_percentage >= 50.00',
+        'excellent' => $clauses[] = 'qa.score_percentage >= 85.00',
+        default => null,
+    };
+
+    $keyword = mb_substr(trim($keyword), 0, 100);
+    if ($keyword !== '') {
+        $like = '%' . $keyword . '%';
+        $clauses[] = '(u.full_name LIKE :kw1 OR u.email LIKE :kw2)';
+        $params[':kw1'] = [$like, PDO::PARAM_STR];
+        $params[':kw2'] = [$like, PDO::PARAM_STR];
+    }
+
+    $from = fimi_normalize_iso_date($date_from);
+    if ($from !== '') {
+        $clauses[] = 'qa.attempt_date >= :dfrom';
+        $params[':dfrom'] = [$from . ' 00:00:00', PDO::PARAM_STR];
+    }
+
+    $to = fimi_normalize_iso_date($date_to);
+    if ($to !== '') {
+        $clauses[] = 'qa.attempt_date <= :dto';
+        $params[':dto'] = [$to . ' 23:59:59', PDO::PARAM_STR];
+    }
+
+    return [implode(' AND ', $clauses), $params];
+}
+
+function fimi_count_cohort_logs(
+    PDO $pdo,
+    int $subject_id = 0,
+    string $status = 'all',
+    string $keyword = '',
+    string $date_from = '',
+    string $date_to = ''
+): int {
+    [$where, $params] = fimi_build_cohort_where($subject_id, $status, $keyword, $date_from, $date_to);
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*)
+         FROM quiz_attempt qa
+         INNER JOIN user u ON u.user_id = qa.user_id
+         WHERE {$where}"
+    );
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
+    }
+    $stmt->execute();
     return (int) $stmt->fetchColumn();
+}
+
+function fimi_get_cohort_summary(
+    PDO $pdo,
+    int $subject_id = 0,
+    string $status = 'all',
+    string $keyword = '',
+    string $date_from = '',
+    string $date_to = ''
+): array {
+    [$where, $params] = fimi_build_cohort_where($subject_id, $status, $keyword, $date_from, $date_to);
+    $stmt = $pdo->prepare(
+        "SELECT
+            COUNT(*) AS total_attempts,
+            COUNT(DISTINCT qa.user_id) AS unique_students,
+            COALESCE(AVG(qa.score_percentage), 0) AS avg_score,
+            COALESCE(SUM(CASE WHEN qa.score_percentage >= 50.00 THEN 1 ELSE 0 END), 0) AS passed_count,
+            COALESCE(SUM(CASE WHEN qa.score_percentage < 50.00 THEN 1 ELSE 0 END), 0) AS flagged_count
+         FROM quiz_attempt qa
+         INNER JOIN user u ON u.user_id = qa.user_id
+         WHERE {$where}"
+    );
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
+    }
+    $stmt->execute();
+    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $total = (int) ($row['total_attempts'] ?? 0);
+    $passed = (int) ($row['passed_count'] ?? 0);
+
+    return [
+        'total_attempts' => $total,
+        'unique_students' => (int) ($row['unique_students'] ?? 0),
+        'avg_score' => (float) ($row['avg_score'] ?? 0.0),
+        'passed_count' => $passed,
+        'flagged_count' => (int) ($row['flagged_count'] ?? 0),
+        'pass_rate' => $total > 0 ? round(($passed / $total) * 100, 1) : 0.0,
+    ];
 }
 
 function fimi_get_cohort_logs(
@@ -297,38 +441,38 @@ function fimi_get_cohort_logs(
     string $status = 'all',
     string $keyword = '',
     int $limit = 10,
-    int $offset = 0
+    int $offset = 0,
+    string $date_from = '',
+    string $date_to = '',
+    string $sort = 'date_desc'
 ): array {
-    $keyword = mb_substr(trim($keyword), 0, 100);
-    $sql = 'SELECT qa.attempt_id, qa.total_question, qa.correct_count, qa.score_percentage, qa.attempt_date,
-                   u.user_id AS student_uid, u.full_name AS student_name, s.subject_name
+    [$where, $params] = fimi_build_cohort_where($subject_id, $status, $keyword, $date_from, $date_to);
+
+    $order_by = match ($sort) {
+        'date_asc' => 'qa.attempt_date ASC, qa.attempt_id ASC',
+        'score_desc' => 'qa.score_percentage DESC, qa.attempt_date DESC',
+        'score_asc' => 'qa.score_percentage ASC, qa.attempt_date DESC',
+        'name_asc' => 'u.full_name ASC, qa.attempt_date DESC',
+        default => 'qa.attempt_date DESC, qa.attempt_id DESC',
+    };
+
+    $sql = "SELECT qa.attempt_id, qa.subject_id, qa.total_question, qa.correct_count,
+                   qa.score_percentage, qa.attempt_date,
+                   u.user_id AS student_uid, u.full_name AS student_name, u.email AS student_email,
+                   u.is_active AS student_active,
+                   s.subject_name
             FROM quiz_attempt qa
             INNER JOIN user u ON u.user_id = qa.user_id
             INNER JOIN subject s ON s.subject_id = qa.subject_id
-            WHERE 1=1';
-
-    if ($subject_id > 0) {
-        $sql .= ' AND qa.subject_id = :sid';
-    }
-    if ($status === 'flagged') {
-        $sql .= ' AND qa.score_percentage < 50.00';
-    }
-    if ($keyword !== '') {
-        $sql .= ' AND (u.full_name LIKE :kw1 OR u.email LIKE :kw2)';
-    }
-
-    $sql .= ' ORDER BY qa.attempt_date DESC, qa.attempt_id DESC LIMIT :lim OFFSET :off';
+            WHERE {$where}
+            ORDER BY {$order_by}
+            LIMIT :lim OFFSET :off";
 
     $stmt = $pdo->prepare($sql);
-    if ($subject_id > 0) {
-        $stmt->bindValue(':sid', $subject_id, PDO::PARAM_INT);
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
     }
-    if ($keyword !== '') {
-        $like = '%' . $keyword . '%';
-        $stmt->bindValue(':kw1', $like, PDO::PARAM_STR);
-        $stmt->bindValue(':kw2', $like, PDO::PARAM_STR);
-    }
-    $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
+    $stmt->bindValue(':lim', max(1, min(5000, $limit)), PDO::PARAM_INT);
     $stmt->bindValue(':off', max(0, $offset), PDO::PARAM_INT);
     $stmt->execute();
 
