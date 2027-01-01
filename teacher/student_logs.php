@@ -10,30 +10,30 @@ $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
 /** @var string|null $db_error */
 $db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
 
-$page_title  = 'Student Cohort Log | Teacher Workstation';
+$page_title = 'Student Cohort Log | Teacher Workstation';
 $page_layout = 'teacher';
 
-$teacher_id   = fimi_current_user_id();
+$teacher_id = fimi_current_user_id();
 $teacher_code = fimi_format_code('TC', $teacher_id);
 
 $filter_subject_id = isset($_GET['subject_id']) ? max(0, (int) $_GET['subject_id']) : 0;
-$raw_status        = $_GET['status'] ?? 'all';
-$filter_status     = in_array($raw_status, ['all', 'flagged'], true) ? $raw_status : 'all';
-$search_q          = mb_substr(trim($_GET['q'] ?? ''), 0, 100);
-$page_num          = max(1, (int) ($_GET['page'] ?? 1));
-$per_page          = 10;
+$raw_status = $_GET['status'] ?? 'all';
+$filter_status = in_array($raw_status, ['all', 'flagged'], true) ? $raw_status : 'all';
+$search_q = mb_substr(trim($_GET['q'] ?? ''), 0, 100);
+$page_num = max(1, (int) ($_GET['page'] ?? 1));
+$per_page = 10;
 
-$subjects   = [];
-$logs       = [];
+$subjects = [];
+$logs = [];
 $pagination = fimi_paginate(0, $per_page, 1);
-$db_msg     = '';
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
-        $subjects   = fimi_get_active_subjects($pdo, false);
+        $subjects = fimi_get_active_subjects($pdo, false);
         $total_rows = fimi_count_cohort_logs($pdo, $filter_subject_id, $filter_status, $search_q);
         $pagination = fimi_paginate($total_rows, $per_page, $page_num);
-        $logs       = fimi_get_cohort_logs(
+        $logs = fimi_get_cohort_logs(
             $pdo,
             $filter_subject_id,
             $filter_status,
@@ -49,25 +49,25 @@ if ($pdo instanceof PDO) {
     $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
 
-$is_flagged_view   = ($filter_status === 'flagged');
+$is_flagged_view = ($filter_status === 'flagged');
 $flagged_toggle_qs = http_build_query([
     'subject_id' => $filter_subject_id,
-    'status'     => $is_flagged_view ? 'all' : 'flagged',
-    'q'          => $search_q,
+    'status' => $is_flagged_view ? 'all' : 'flagged',
+    'q' => $search_q,
 ]);
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
-                <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo e($teacher_code); ?></span>
+                <span class="eyebrow">Teacher Workstation &middot; <?php echo e($teacher_code); ?></span>
                 <h1>Student Cohort Logs</h1>
                 <p>Monitor quiz attempt history, filter by subject track or search keyword, and review low-performance flags.</p>
             </div>
             <div class="portal-header-aside">
-                <span class="inventory-count-pill"><?php echo (int) $pagination['total']; ?> record(s)</span>
+                <span class="inventory-count-pill" aria-live="polite"><?php echo (int) $pagination['total']; ?> record(s)</span>
             </div>
         </section>
 
@@ -84,7 +84,7 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="dashboard.php" class="btn btn-outline btn-pill">&larr; Workstation Home</a>
         </div>
 
-        <form action="student_logs.php" method="GET" class="filter-bar filter-bar--logs" aria-label="Filter student cohort logs">
+        <form action="student_logs.php" method="GET" class="filter-bar filter-bar--logs" role="search" aria-label="Filter student cohort logs">
             <div class="form-group mb-0">
                 <label for="cohort_search" class="form-label">Search Student / Email</label>
                 <div class="input-icon-wrap">
@@ -126,32 +126,33 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </form>
 
-        <section class="panel-card" aria-label="Student cohort assessment logs">
+        <section class="panel-card" aria-labelledby="cohortLogsHeading">
             <div class="panel-card-header">
-                <h2>Student Cohort Assessment Logs (FR-11 Oversight)</h2>
+                <h2 id="cohortLogsHeading">Student Cohort Assessment Logs (FR-11 Oversight)</h2>
                 <span class="inventory-count-pill">Page <?php echo (int) $pagination['page']; ?> of <?php echo (int) $pagination['pages']; ?></span>
             </div>
 
             <?php if (!empty($logs)): ?>
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Student cohort assessment logs" tabindex="0">
                     <table class="data-table">
+                        <caption class="sr-only">Paginated student cohort quiz attempts with scores, status flags, and timestamps</caption>
                         <thead>
                             <tr>
-                                <th>Attempt ID</th>
-                                <th>Student ID</th>
-                                <th>Student Name</th>
-                                <th>Subject Track</th>
-                                <th>Correct / Total</th>
-                                <th>Score (%)</th>
-                                <th>Status Flag</th>
-                                <th>Date</th>
+                                <th scope="col">Attempt ID</th>
+                                <th scope="col">Student ID</th>
+                                <th scope="col">Student Name</th>
+                                <th scope="col">Subject Track</th>
+                                <th scope="col">Correct / Total</th>
+                                <th scope="col">Score (%)</th>
+                                <th scope="col">Status Flag</th>
+                                <th scope="col">Date</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($logs as $row): ?>
                                 <?php
                                 $score = (float) $row['score_percentage'];
-                                $meta  = fimi_status_meta($score, true);
+                                $meta = fimi_status_meta($score, true);
                                 ?>
                                 <tr>
                                     <td class="col-title tabular-nums"><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></td>
@@ -176,9 +177,9 @@ require_once __DIR__ . '/../includes/header.php';
                                 <?php
                                 $qs = http_build_query([
                                     'subject_id' => $filter_subject_id,
-                                    'status'     => $filter_status,
-                                    'q'          => $search_q,
-                                    'page'       => $p,
+                                    'status' => $filter_status,
+                                    'q' => $search_q,
+                                    'page' => $p,
                                 ]);
                                 ?>
                                 <a href="student_logs.php?<?php echo e($qs); ?>"

@@ -10,22 +10,22 @@ $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
 /** @var string|null $db_error */
 $db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
 
-$page_title  = 'Interactive Assessment Arena | FiMi (FitMind)';
+$page_title = 'Interactive Assessment Arena | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'quizzes';
+$active_nav = 'quizzes';
 
-$csrf_token          = fimi_csrf_token();
+$csrf_token = fimi_csrf_token();
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$error_banner        = match ($_GET['error'] ?? '') {
-    'incomplete_quiz'     => 'Please answer all active questions (options A–D) before submitting your quiz attempt.',
+$error_banner = match ($_GET['error'] ?? '') {
+    'incomplete_quiz' => 'Please answer all active questions using their displayed options before submitting your quiz attempt.',
     'tampered_submission' => 'The quiz question pool changed or your submission was incomplete. Please try again.',
-    'invalid_submission'  => 'Please select valid answers and submit the quiz form directly.',
-    default               => '',
+    'invalid_submission' => 'Please select valid answers and submit the quiz form directly.',
+    default => '',
 };
 
-$subjects         = [];
-$active_subject   = null;
-$questions        = [];
+$subjects = [];
+$active_subject = null;
+$questions = [];
 $subject_attempts = 0;
 
 if ($pdo instanceof PDO) {
@@ -39,7 +39,7 @@ if ($pdo instanceof PDO) {
                 }
             }
             if (!$active_subject) {
-                $active_subject      = $subjects[0];
+                $active_subject = $subjects[0];
                 $selected_subject_id = (int) $active_subject['subject_id'];
             }
 
@@ -67,7 +67,7 @@ if ($pdo instanceof PDO) {
 $total_q = count($questions);
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
@@ -90,7 +90,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php foreach ($subjects as $sub): ?>
                         <?php $is_cur = ((int) $sub['subject_id'] === $selected_subject_id); ?>
                         <a href="take_quiz.php?subject_id=<?php echo (int) $sub['subject_id']; ?>"
-                            class="btn <?php echo $is_cur ? 'btn-primary is-active' : 'btn-tonal'; ?>"><?php echo e($sub['subject_name']); ?></a>
+                            class="btn <?php echo $is_cur ? 'btn-primary is-active' : 'btn-tonal'; ?>"
+                            <?php echo $is_cur ? 'aria-current="page"' : ''; ?>><?php echo e($sub['subject_name']); ?></a>
                     <?php endforeach; ?>
                 </nav>
                 <a href="view_notes.php?subject_id=<?php echo (int) $selected_subject_id; ?>" class="btn btn-outline btn-pill">Review Notes First</a>
@@ -128,34 +129,28 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php foreach ($questions as $idx => $q): ?>
                         <?php
                         $display_num = $idx + 1;
-                        $qid         = (int) $q['question_id'];
-                        $options     = [
-                            'A' => $q['option_a'],
-                            'B' => $q['option_b'],
-                            'C' => $q['option_c'],
-                            'D' => $q['option_d'],
-                        ];
+                        $qid = (int) $q['question_id'];
+                        $options = fimi_extract_question_options($q);
+                        $option_count = count($options);
                         ?>
-                        <article id="qcard-<?php echo $qid; ?>" class="question-card" data-qid="<?php echo $qid; ?>" data-qnum="<?php echo $display_num; ?>" data-question-number="<?php echo $display_num; ?>">
+                        <fieldset id="qcard-<?php echo $qid; ?>" class="question-card" data-qid="<?php echo $qid; ?>" data-qnum="<?php echo $display_num; ?>" data-question-number="<?php echo $display_num; ?>">
                             <input type="hidden" name="question_ids[]" value="<?php echo $qid; ?>">
                             <div class="question-card-head">
                                 <span class="question-number">Question <?php echo $display_num; ?> of <?php echo $total_q; ?></span>
-                                <?php if ($active_subject): ?>
-                                    <span class="curriculum-track-id"><?php echo e($active_subject['curriculum_level']); ?></span>
-                                <?php endif; ?>
+                                <span class="curriculum-track-id"><?php echo e(fimi_format_code('Q', $qid)); ?> &middot; <?php echo $option_count; ?> options</span>
                             </div>
-                            <h2 class="question-prompt"><?php echo e($q['question_text']); ?></h2>
+                            <legend class="question-prompt"><?php echo e($q['question_text']); ?></legend>
 
-                            <div class="option-grid">
+                            <div class="option-grid" data-option-count="<?php echo $option_count; ?>">
                                 <?php foreach ($options as $letter => $opt_text): ?>
                                     <label class="option-tile">
                                         <input type="radio" name="answers[<?php echo $qid; ?>]" value="<?php echo e($letter); ?>">
                                         <span class="option-key" aria-hidden="true"><?php echo e($letter); ?></span>
-                                        <span><?php echo e($opt_text); ?></span>
+                                        <span class="option-text"><?php echo e($opt_text); ?></span>
                                     </label>
                                 <?php endforeach; ?>
                             </div>
-                        </article>
+                        </fieldset>
                     <?php endforeach; ?>
 
                     <div class="quiz-submit-bar">

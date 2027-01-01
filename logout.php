@@ -12,8 +12,7 @@ header('Pragma: no-cache');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
     if (fimi_is_logged_in()) {
-        $dest = (fimi_current_role() === 'Teacher') ? 'teacher/dashboard.php' : 'student/dashboard.php';
-        header('Location: ' . $dest);
+        header('Location: ' . fimi_dashboard_path(fimi_current_role()));
     } else {
         header('Location: login.php');
     }

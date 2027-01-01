@@ -9,9 +9,9 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_strict_mode', '1');
     session_set_cookie_params([
         'lifetime' => 0,
-        'path'     => '/',
-        'domain'   => '',
-        'secure'   => $is_https,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $is_https,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -19,12 +19,12 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $current_script = basename($_SERVER['SCRIPT_NAME'] ?? '');
-$current_dir    = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-$base_path      = in_array($current_dir, ['student', 'teacher', 'status', 'api'], true) ? '../' : './';
+$current_dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$base_path = in_array($current_dir, ['student', 'teacher', 'admin', 'status', 'api'], true) ? '../' : './';
 
-$page_title  = $page_title ?? 'FiMi (FitMind) | Cambridge Year 9 Business & Commerce';
-$page_layout = $page_layout ?? 'public'; // 'public' | 'auth' | 'student' | 'teacher'
-$active_nav  = $active_nav ?? '';
+$page_title = $page_title ?? 'FiMi (FitMind) | Cambridge Business & Commerce';
+$page_layout = $page_layout ?? 'public'; // 'public' | 'auth' | 'student' | 'teacher' | 'admin'
+$active_nav = $active_nav ?? '';
 
 $is_logged_in = function_exists('fimi_is_logged_in')
     ? fimi_is_logged_in()
@@ -39,11 +39,21 @@ if (empty($_SESSION['csrf_token'])) {
 $logout_csrf_token = function_exists('fimi_csrf_token') ? fimi_csrf_token() : $_SESSION['csrf_token'];
 
 $user_initials = fimi_initials($user_name !== '' ? $user_name : ($user_role !== '' ? $user_role : 'U'));
-$is_portal_nav = $is_logged_in && (($page_layout === 'student' && $user_role === 'Student') || ($page_layout === 'teacher' && $user_role === 'Teacher'));
+$is_portal_nav = $is_logged_in && (
+    ($page_layout === 'student' && $user_role === 'Student') ||
+    ($page_layout === 'teacher' && $user_role === 'Teacher') ||
+    ($page_layout === 'admin' && $user_role === 'Admin')
+);
 
 $logo_fs_path = __DIR__ . '/../assets/images/logo.png';
-$has_logo     = is_file($logo_fs_path) && filesize($logo_fs_path) > 0;
-$home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php') : 'index.php');
+$has_logo = is_file($logo_fs_path) && filesize($logo_fs_path) > 0;
+$home_href = $safe_base . ($is_logged_in ? fimi_dashboard_path($user_role) : 'index.php');
+$brand_sub_label = match ($page_layout) {
+    'student' => 'Student',
+    'teacher' => 'Teacher',
+    'admin' => 'Admin',
+    default => 'FitMind',
+};
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="light" data-accent="blue">
@@ -124,7 +134,7 @@ $home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teach
                     </span>
                     <span class="brand-text">
                         <span class="brand-name">FiMi</span>
-                        <span class="brand-sub"><?php echo $page_layout === 'student' ? 'Student' : ($page_layout === 'teacher' ? 'Teacher' : 'FitMind'); ?></span>
+                        <span class="brand-sub"><?php echo e($brand_sub_label); ?></span>
                     </span>
                 </a>
 
@@ -140,38 +150,44 @@ $home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teach
                     </div>
                 <?php elseif ($page_layout === 'student'): ?>
                     <ul class="nav-links">
-                        <li><a href="<?php echo $safe_base; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>">Dashboard</a></li>
-                        <li><a href="<?php echo $safe_base; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>">Notes</a></li>
-                        <li><a href="<?php echo $safe_base; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>">Quizzes</a></li>
-                        <li><a href="<?php echo $safe_base; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>">Results</a></li>
+                        <li><a href="<?php echo $safe_base; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>" <?php echo $active_nav === 'dashboard' ? 'aria-current="page"' : ''; ?>>Dashboard</a></li>
+                        <li><a href="<?php echo $safe_base; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>" <?php echo $active_nav === 'notes' ? 'aria-current="page"' : ''; ?>>Notes</a></li>
+                        <li><a href="<?php echo $safe_base; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>" <?php echo $active_nav === 'quizzes' ? 'aria-current="page"' : ''; ?>>Quizzes</a></li>
+                        <li><a href="<?php echo $safe_base; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>" <?php echo $active_nav === 'results' ? 'aria-current="page"' : ''; ?>>Results</a></li>
                     </ul>
                 <?php elseif ($page_layout === 'teacher'): ?>
                     <ul class="nav-links">
-                        <li><a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="<?php echo $current_script === 'dashboard.php' ? 'active' : ''; ?>">Overview</a></li>
-                        <li><a href="<?php echo $safe_base; ?>teacher/manage_notes.php" class="<?php echo $current_script === 'manage_notes.php' ? 'active' : ''; ?>">Notes</a></li>
-                        <li><a href="<?php echo $safe_base; ?>teacher/manage_questions.php" class="<?php echo $current_script === 'manage_questions.php' ? 'active' : ''; ?>">Questions</a></li>
-                        <li><a href="<?php echo $safe_base; ?>teacher/student_logs.php" class="<?php echo $current_script === 'student_logs.php' ? 'active' : ''; ?>">Logs</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="<?php echo $current_script === 'dashboard.php' ? 'active' : ''; ?>" <?php echo $current_script === 'dashboard.php' ? 'aria-current="page"' : ''; ?>>Overview</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/manage_notes.php" class="<?php echo $current_script === 'manage_notes.php' ? 'active' : ''; ?>" <?php echo $current_script === 'manage_notes.php' ? 'aria-current="page"' : ''; ?>>Notes</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/manage_questions.php" class="<?php echo $current_script === 'manage_questions.php' ? 'active' : ''; ?>" <?php echo $current_script === 'manage_questions.php' ? 'aria-current="page"' : ''; ?>>Questions</a></li>
+                        <li><a href="<?php echo $safe_base; ?>teacher/student_logs.php" class="<?php echo $current_script === 'student_logs.php' ? 'active' : ''; ?>" <?php echo $current_script === 'student_logs.php' ? 'aria-current="page"' : ''; ?>>Logs</a></li>
+                    </ul>
+                <?php elseif ($page_layout === 'admin'): ?>
+                    <ul class="nav-links">
+                        <li><a href="<?php echo $safe_base; ?>admin/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>" <?php echo $active_nav === 'dashboard' ? 'aria-current="page"' : ''; ?>>Overview</a></li>
+                        <li><a href="<?php echo $safe_base; ?>admin/manage_users.php" class="<?php echo $active_nav === 'users' ? 'active' : ''; ?>" <?php echo $active_nav === 'users' ? 'aria-current="page"' : ''; ?>>Users &amp; Roles</a></li>
+                        <li><a href="<?php echo $safe_base; ?>status/db_status.php" class="<?php echo $active_nav === 'diagnostics' ? 'active' : ''; ?>" <?php echo $active_nav === 'diagnostics' ? 'aria-current="page"' : ''; ?>>DB Diagnostics</a></li>
                     </ul>
                 <?php else: ?>
                     <ul class="nav-links">
-                        <li><a href="<?php echo $safe_base; ?>index.php" class="<?php echo $active_nav === 'home' ? 'active' : ''; ?>">Home</a></li>
-                        <li><a href="<?php echo $safe_base; ?>about.php" class="<?php echo $active_nav === 'about' ? 'active' : ''; ?>">About Us</a></li>
+                        <li><a href="<?php echo $safe_base; ?>index.php" class="<?php echo $active_nav === 'home' ? 'active' : ''; ?>" <?php echo $active_nav === 'home' ? 'aria-current="page"' : ''; ?>>Home</a></li>
+                        <li><a href="<?php echo $safe_base; ?>about.php" class="<?php echo $active_nav === 'about' ? 'active' : ''; ?>" <?php echo $active_nav === 'about' ? 'aria-current="page"' : ''; ?>>About Us</a></li>
                         <li><a href="<?php echo $safe_base; ?>index.php#curriculum" class="<?php echo $active_nav === 'curriculum' ? 'active' : ''; ?>">Curriculum</a></li>
                     </ul>
                 <?php endif; ?>
 
                 <div class="nav-actions">
                     <div class="palette-menu-wrap">
-                        <button type="button" id="paletteMenuBtn" class="m3e-icon-btn" aria-label="Change expressive color palette" aria-haspopup="true" aria-expanded="false" title="M3E color seed">
+                        <button type="button" id="paletteMenuBtn" class="m3e-icon-btn" aria-label="Change expressive color palette" aria-haspopup="true" aria-expanded="false" aria-controls="palettePopover" title="M3E color seed">
                             <span class="palette-dot" aria-hidden="true"></span>
                         </button>
                         <div id="palettePopover" class="palette-popover is-hidden" role="menu" aria-label="Dynamic Color Seed">
                             <div class="palette-popover-title">M3E Color Seed</div>
                             <div class="palette-swatch-grid">
-                                <button type="button" class="palette-swatch-btn is-selected" data-accent-choice="blue" role="menuitemradio" aria-checked="true"><span class="swatch-chip swatch-chip--blue"></span> Blue</button>
-                                <button type="button" class="palette-swatch-btn" data-accent-choice="emerald" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--emerald"></span> Emerald</button>
-                                <button type="button" class="palette-swatch-btn" data-accent-choice="violet" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--violet"></span> Violet</button>
-                                <button type="button" class="palette-swatch-btn" data-accent-choice="amber" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--amber"></span> Amber</button>
+                                <button type="button" class="palette-swatch-btn is-selected" data-accent-choice="blue" role="menuitemradio" aria-checked="true"><span class="swatch-chip swatch-chip--blue" aria-hidden="true"></span> Blue</button>
+                                <button type="button" class="palette-swatch-btn" data-accent-choice="emerald" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--emerald" aria-hidden="true"></span> Emerald</button>
+                                <button type="button" class="palette-swatch-btn" data-accent-choice="violet" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--violet" aria-hidden="true"></span> Violet</button>
+                                <button type="button" class="palette-swatch-btn" data-accent-choice="amber" role="menuitemradio" aria-checked="false"><span class="swatch-chip swatch-chip--amber" aria-hidden="true"></span> Amber</button>
                             </div>
                         </div>
                     </div>
@@ -221,40 +237,58 @@ $home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teach
     <?php if ($is_portal_nav): ?>
         <nav class="m3e-bottom-nav" aria-label="Quick Mobile Navigation">
             <?php if ($user_role === 'Student'): ?>
-                <a href="<?php echo $safe_base; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>student/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>" <?php echo $active_nav === 'dashboard' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <rect x="3" y="3" width="7" height="7" rx="2" />
                         <rect x="14" y="3" width="7" height="7" rx="2" />
                         <rect x="14" y="14" width="7" height="7" rx="2" />
                         <rect x="3" y="14" width="7" height="7" rx="2" />
                     </svg><span>Home</span></a>
-                <a href="<?php echo $safe_base; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>student/view_notes.php" class="<?php echo $active_nav === 'notes' ? 'active' : ''; ?>" <?php echo $active_nav === 'notes' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
                         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
                     </svg><span>Notes</span></a>
-                <a href="<?php echo $safe_base; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>student/take_quiz.php" class="<?php echo $active_nav === 'quizzes' ? 'active' : ''; ?>" <?php echo $active_nav === 'quizzes' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <circle cx="12" cy="12" r="9" />
                         <path d="M9.5 9a2.5 2.5 0 1 1 3.8 2.1c-.8.5-1.3 1-1.3 1.9" />
                         <line x1="12" y1="16.8" x2="12.01" y2="16.8" />
                     </svg><span>Quizzes</span></a>
-                <a href="<?php echo $safe_base; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>student/progress_history.php" class="<?php echo $active_nav === 'results' ? 'active' : ''; ?>" <?php echo $active_nav === 'results' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
                     </svg><span>Results</span></a>
-            <?php else: ?>
-                <a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="<?php echo $current_script === 'dashboard.php' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <?php elseif ($user_role === 'Admin'): ?>
+                <a href="<?php echo $safe_base; ?>admin/dashboard.php" class="<?php echo $active_nav === 'dashboard' ? 'active' : ''; ?>" <?php echo $active_nav === 'dashboard' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <rect x="3" y="3" width="7" height="7" rx="2" />
                         <rect x="14" y="3" width="7" height="7" rx="2" />
                         <rect x="14" y="14" width="7" height="7" rx="2" />
                         <rect x="3" y="14" width="7" height="7" rx="2" />
                     </svg><span>Home</span></a>
-                <a href="<?php echo $safe_base; ?>teacher/manage_notes.php" class="<?php echo $current_script === 'manage_notes.php' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>admin/manage_users.php" class="<?php echo $active_nav === 'users' ? 'active' : ''; ?>" <?php echo $active_nav === 'users' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg><span>Users</span></a>
+                <a href="<?php echo $safe_base; ?>status/db_status.php" class="<?php echo $active_nav === 'diagnostics' ? 'active' : ''; ?>" <?php echo $active_nav === 'diagnostics' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <ellipse cx="12" cy="5" rx="9" ry="3" />
+                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                    </svg><span>DB</span></a>
+            <?php else: ?>
+                <a href="<?php echo $safe_base; ?>teacher/dashboard.php" class="<?php echo $current_script === 'dashboard.php' ? 'active' : ''; ?>" <?php echo $current_script === 'dashboard.php' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="2" />
+                        <rect x="14" y="3" width="7" height="7" rx="2" />
+                        <rect x="14" y="14" width="7" height="7" rx="2" />
+                        <rect x="3" y="14" width="7" height="7" rx="2" />
+                    </svg><span>Home</span></a>
+                <a href="<?php echo $safe_base; ?>teacher/manage_notes.php" class="<?php echo $current_script === 'manage_notes.php' ? 'active' : ''; ?>" <?php echo $current_script === 'manage_notes.php' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                         <polyline points="14 2 14 8 20 8" />
                     </svg><span>Notes</span></a>
-                <a href="<?php echo $safe_base; ?>teacher/manage_questions.php" class="<?php echo $current_script === 'manage_questions.php' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>teacher/manage_questions.php" class="<?php echo $current_script === 'manage_questions.php' ? 'active' : ''; ?>" <?php echo $current_script === 'manage_questions.php' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <path d="M12 20h9" />
                         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                     </svg><span>Questions</span></a>
-                <a href="<?php echo $safe_base; ?>teacher/student_logs.php" class="<?php echo $current_script === 'student_logs.php' ? 'active' : ''; ?>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <a href="<?php echo $safe_base; ?>teacher/student_logs.php" class="<?php echo $current_script === 'student_logs.php' ? 'active' : ''; ?>" <?php echo $current_script === 'student_logs.php' ? 'aria-current="page"' : ''; ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                         <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                         <circle cx="9" cy="7" r="4" />
                     </svg><span>Logs</span></a>
@@ -271,7 +305,7 @@ $home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teach
 
     <div id="fimiSnackbar" class="m3e-snackbar" role="status" aria-live="polite"></div>
 
-    <dialog id="fimiConfirmDialog" class="m3e-dialog" aria-labelledby="fimiConfirmTitle">
+    <dialog id="fimiConfirmDialog" class="m3e-dialog" aria-labelledby="fimiConfirmTitle" aria-describedby="fimiConfirmMessage">
         <div class="m3e-dialog-card">
             <div class="m3e-dialog-icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -289,5 +323,3 @@ $home_href    = $safe_base . ($is_logged_in ? ($user_role === 'Teacher' ? 'teach
             </div>
         </div>
     </dialog>
-
-    <div id="main-content" tabindex="-1"></div>

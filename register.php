@@ -6,12 +6,12 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
 if (fimi_is_logged_in()) {
-    header('Location: ' . (fimi_current_role() === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php'));
+    header('Location: ' . fimi_dashboard_path(fimi_current_role()));
     exit;
 }
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'Student Registration | FiMi (FitMind)';
+$csrf_token = fimi_csrf_token();
+$page_title = 'Student Registration | FiMi (FitMind)';
 $page_layout = 'auth';
 
 $errors = [];
@@ -19,12 +19,14 @@ $full_name = '';
 $email = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $full_name        = trim($_POST['full_name'] ?? '');
-    $email            = trim($_POST['email'] ?? '');
-    $password         = $_POST['password'] ?? '';
+    $full_name = trim($_POST['full_name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
-    $assigned_role    = 'Student';
-    $db_handle        = $pdo ?? ($conn ?? null);
+    // Security invariant: public registration ALWAYS assigns the lowest-privilege Student role.
+    // Teachers & Admins can only be granted by an existing Admin via admin/manage_users.php.
+    $assigned_role = 'Student';
+    $db_handle = $pdo ?? ($conn ?? null);
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
         $errors[] = 'Invalid security token. Please refresh the page and try again.';
@@ -74,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $error_msg = implode(' ', $errors);
 require_once __DIR__ . '/includes/header.php';
 ?>
-<main class="auth-page-section">
+<main id="main-content" tabindex="-1" class="auth-page-section">
     <div class="container auth-container-center">
         <article class="auth-card">
             <div class="icon-tile" aria-hidden="true">
@@ -87,22 +89,22 @@ require_once __DIR__ . '/includes/header.php';
             </div>
             <h1 class="auth-card-title">Student Registration</h1>
             <div class="auth-title-bar" aria-hidden="true"></div>
-            <p class="auth-subtitle">Join the Cambridge Year 9 Business &amp; Commerce revision hub.</p>
+            <p class="auth-subtitle">Join the Business &amp; Commerce revision hub.</p>
 
             <form id="registerForm" action="register.php" method="POST" novalidate>
                 <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                 <div class="form-group">
                     <label for="full_name" class="form-label">Full Name</label>
-                    <input type="text" id="full_name" name="full_name" class="form-control" placeholder="e.g., Aina Sofea" maxlength="100" autocomplete="name" value="<?php echo e($full_name); ?>" required>
+                    <input type="text" id="full_name" name="full_name" class="form-control" placeholder="e.g., Aina Sofea" maxlength="100" autocomplete="name" value="<?php echo e($full_name); ?>" aria-required="true" required>
                 </div>
                 <div class="form-group">
                     <label for="email" class="form-label">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="student@internationalsch.edu" maxlength="100" autocomplete="email" value="<?php echo e($email); ?>" required>
+                    <input type="email" id="email" name="email" class="form-control" placeholder="student@internationalsch.edu" maxlength="100" autocomplete="email" value="<?php echo e($email); ?>" aria-required="true" required>
                 </div>
                 <div class="form-group">
                     <label for="password" class="form-label">Password</label>
                     <div class="input-icon-wrap">
-                        <input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" required>
+                        <input type="password" id="password" name="password" class="form-control" placeholder="Minimum 8 characters" minlength="8" autocomplete="new-password" aria-describedby="pwStrengthLabel" aria-required="true" required>
                         <button type="button" class="toggle-password" data-target="#password" aria-label="Show password" aria-pressed="false">
                             <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
@@ -119,13 +121,13 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="pw-strength-track">
                             <div id="pwStrengthBar" class="pw-strength-bar"></div>
                         </div>
-                        <span id="pwStrengthLabel" class="pw-strength-label">Minimum 8 characters required</span>
+                        <span id="pwStrengthLabel" class="pw-strength-label" aria-live="polite">Minimum 8 characters required</span>
                     </div>
                 </div>
                 <div class="form-group">
                     <label for="confirm_password" class="form-label">Confirm Password</label>
                     <div class="input-icon-wrap">
-                        <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Re-enter your password" minlength="8" autocomplete="new-password" required>
+                        <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Re-enter your password" minlength="8" autocomplete="new-password" aria-required="true" required>
                         <button type="button" class="toggle-password" data-target="#confirm_password" aria-label="Show confirm password" aria-pressed="false">
                             <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />

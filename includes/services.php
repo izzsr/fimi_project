@@ -2,7 +2,7 @@
 
 /**
  * FiMi (FitMind) - Decoupled Domain Services Layer
- * Aligned with DITU3934 Lecture 11 (Slide 6: pure service contracts, zero HTTP transport logic)
+ * Pure service contracts with zero HTTP transport logic.
  */
 
 require_once __DIR__ . '/functions.php';
@@ -162,9 +162,9 @@ function fimi_grade_and_record_attempt(
         throw new InvalidArgumentException('invalid_submission');
     }
 
-    // Always load the authoritative active question pool from DB (never trust client question_ids[])
+    // Load authoritative active question pool including populated options
     $q_stmt = $pdo->prepare(
-        'SELECT question_id, question_text, correct_option, explanation
+        'SELECT question_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation
          FROM quiz_question
          WHERE subject_id = :sid AND is_active = 1
          ORDER BY question_id ASC'
@@ -195,22 +195,29 @@ function fimi_grade_and_record_attempt(
 
     foreach ($questions as $idx => $item) {
         $qid = (int) $item['question_id'];
+        $valid_options = fimi_extract_question_options($item);
+        $valid_keys = array_keys($valid_options);
         $student_ans = strtoupper(trim((string) ($raw_answers[$qid] ?? '')));
 
-        // Server-side enforcement: every active question must have a valid A-D answer
-        if (!in_array($student_ans, ['A', 'B', 'C', 'D'], true)) {
+        // Server-side enforcement: answer must match one of the populated options for THIS question
+        if (!in_array($student_ans, $valid_keys, true)) {
             throw new InvalidArgumentException('incomplete_quiz');
         }
 
-        $is_correct = ($student_ans === $item['correct_option']);
+        $correct_key = strtoupper(trim((string) $item['correct_option']));
+        $is_correct = ($student_ans === $correct_key);
         if ($is_correct) {
             $correct_count++;
         }
+
         $results[] = [
             'display_num' => $idx + 1,
             'question_text' => $item['question_text'],
             'student_answer' => $student_ans,
-            'correct_option' => $item['correct_option'],
+            'student_answer_text' => $valid_options[$student_ans] ?? '',
+            'correct_option' => $correct_key,
+            'correct_option_text' => $valid_options[$correct_key] ?? '',
+            'option_count' => count($valid_options),
             'is_correct' => $is_correct,
             'explanation' => $item['explanation'],
         ];
@@ -325,5 +332,106 @@ function fimi_get_cohort_logs(
     $stmt->bindValue(':off', max(0, $offset), PDO::PARAM_INT);
     $stmt->execute();
 
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/* --------------------------------------------------------------------------
+   Admin Services (Role Management & Audit Oversight)
+   -------------------------------------------------------------------------- */
+
+function fimi_get_admin_metrics(PDO $pdo): array
+{
+    $row = $pdo->query(
+        "SELECT
+            COUNT(*) AS total_users,
+            COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) AS active_users,
+            COALESCE(SUM(CASE WHEN role = 'Student' AND is_active = 1 THEN 1 ELSE 0 END), 0) AS students,
+            COALESCE(SUM(CASE WHEN role = 'Teacher' AND is_active = 1 THEN 1 ELSE 0 END), 0) AS teachers,
+            COALESCE(SUM(CASE WHEN role = 'Admin' AND is_active = 1 THEN 1 ELSE 0 END), 0) AS admins,
+            (SELECT COUNT(*) FROM audit_log) AS audit_events
+         FROM user"
+    )->fetch(PDO::FETCH_ASSOC);
+
+    return [
+        'total_users' => (int) ($row['total_users'] ?? 0),
+        'active_users' => (int) ($row['active_users'] ?? 0),
+        'students' => (int) ($row['students'] ?? 0),
+        'teachers' => (int) ($row['teachers'] ?? 0),
+        'admins' => (int) ($row['admins'] ?? 0),
+        'audit_events' => (int) ($row['audit_events'] ?? 0),
+    ];
+}
+
+function fimi_count_users_list(PDO $pdo, string $role_filter = 'all', string $keyword = ''): int
+{
+    $keyword = mb_substr(trim($keyword), 0, 100);
+    $sql = 'SELECT COUNT(*) FROM user WHERE 1=1';
+    $params = [];
+
+    if (in_array($role_filter, ['Student', 'Teacher', 'Admin'], true)) {
+        $sql .= ' AND role = :role';
+        $params[':role'] = $role_filter;
+    }
+    if ($keyword !== '') {
+        $like = '%' . $keyword . '%';
+        $sql .= ' AND (full_name LIKE :kw1 OR email LIKE :kw2)';
+        $params[':kw1'] = $like;
+        $params[':kw2'] = $like;
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int) $stmt->fetchColumn();
+}
+
+function fimi_get_users_list(
+    PDO $pdo,
+    string $role_filter = 'all',
+    string $keyword = '',
+    int $limit = 15,
+    int $offset = 0
+): array {
+    $keyword = mb_substr(trim($keyword), 0, 100);
+    $sql = 'SELECT user_id, full_name, email, role, is_active, created_at
+            FROM user
+            WHERE 1=1';
+
+    if (in_array($role_filter, ['Student', 'Teacher', 'Admin'], true)) {
+        $sql .= ' AND role = :role';
+    }
+    if ($keyword !== '') {
+        $sql .= ' AND (full_name LIKE :kw1 OR email LIKE :kw2)';
+    }
+
+    $sql .= ' ORDER BY FIELD(role, \'Admin\', \'Teacher\', \'Student\'), user_id ASC LIMIT :lim OFFSET :off';
+
+    $stmt = $pdo->prepare($sql);
+    if (in_array($role_filter, ['Student', 'Teacher', 'Admin'], true)) {
+        $stmt->bindValue(':role', $role_filter, PDO::PARAM_STR);
+    }
+    if ($keyword !== '') {
+        $like = '%' . $keyword . '%';
+        $stmt->bindValue(':kw1', $like, PDO::PARAM_STR);
+        $stmt->bindValue(':kw2', $like, PDO::PARAM_STR);
+    }
+    $stmt->bindValue(':lim', max(1, $limit), PDO::PARAM_INT);
+    $stmt->bindValue(':off', max(0, $offset), PDO::PARAM_INT);
+    $stmt->execute();
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function fimi_get_recent_audit_logs(PDO $pdo, int $limit = 12): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT al.log_id, al.action_type, al.target_entity, al.ip_address, al.created_at,
+                u.full_name AS actor_name, u.role AS actor_role
+         FROM audit_log al
+         LEFT JOIN user u ON u.user_id = al.user_id
+         ORDER BY al.created_at DESC, al.log_id DESC
+         LIMIT :lim'
+    );
+    $stmt->bindValue(':lim', max(1, min(100, $limit)), PDO::PARAM_INT);
+    $stmt->execute();
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
