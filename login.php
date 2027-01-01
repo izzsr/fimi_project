@@ -6,17 +6,17 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
 if (fimi_is_logged_in()) {
-    header('Location: ' . (fimi_current_role() === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php'));
+    header('Location: ' . fimi_dashboard_path(fimi_current_role()));
     exit;
 }
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'Portal Sign In | FiMi (FitMind)';
+$csrf_token = fimi_csrf_token();
+$page_title = 'Portal Sign In | FiMi (FitMind)';
 $page_layout = 'auth';
 
-$errors      = [];
+$errors = [];
 $success_msg = '';
-$email       = '';
+$email = '';
 
 if (($_GET['logged_out'] ?? '') === '1') {
     $success_msg = 'You have been signed out securely.';
@@ -25,15 +25,15 @@ if (($_GET['logged_out'] ?? '') === '1') {
 }
 
 $warning_msg = match ($_GET['error'] ?? '') {
-    'auth_required'   => 'Please sign in to access that portal.',
-    'unauthorized'    => 'Access denied: your account role cannot view that page.',
+    'auth_required' => 'Please sign in to access that portal.',
+    'unauthorized' => 'Access denied: your account role cannot view that page.',
     'session_expired' => 'Your session expired or was invalidated. Please sign in again.',
-    default           => '',
+    default => '',
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email     = trim($_POST['email'] ?? '');
-    $password  = $_POST['password'] ?? '';
+    $email = trim($_POST['email'] ?? '');
+    $password = $_POST['password'] ?? '';
     $db_handle = $pdo ?? ($conn ?? null);
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
@@ -82,17 +82,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 session_regenerate_id(true);
-                $_SESSION['user_id']       = (int) $user_row['user_id'];
-                $_SESSION['full_name']     = $user_row['full_name'];
-                $_SESSION['email']         = $user_row['email'];
-                $_SESSION['role']          = $user_row['role'];
-                $_SESSION['user_agent']    = fimi_current_user_agent();
-                $_SESSION['logged_in_at']  = time();
+                $_SESSION['user_id'] = (int) $user_row['user_id'];
+                $_SESSION['full_name'] = $user_row['full_name'];
+                $_SESSION['email'] = $user_row['email'];
+                $_SESSION['role'] = $user_row['role'];
+                $_SESSION['user_agent'] = fimi_current_user_agent();
+                $_SESSION['logged_in_at'] = time();
                 $_SESSION['last_activity'] = time();
-                $_SESSION['csrf_token']    = bin2hex(random_bytes(32));
+                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
                 fimi_audit_log($db_handle, (int) $user_row['user_id'], 'LOGIN_SUCCESS', 'user:' . (int) $user_row['user_id']);
-                header('Location: ' . ($user_row['role'] === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php'));
+                header('Location: ' . fimi_dashboard_path($user_row['role']));
                 exit;
             }
         } catch (Throwable $e) {
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $error_msg = implode(' ', $errors);
 require_once __DIR__ . '/includes/header.php';
 ?>
-<main class="auth-page-section">
+<main id="main-content" tabindex="-1" class="auth-page-section">
     <div class="container auth-container-center">
         <article class="auth-card">
             <div class="icon-tile" aria-hidden="true">
@@ -117,10 +117,10 @@ require_once __DIR__ . '/includes/header.php';
             </div>
             <h1 class="auth-card-title">Portal Sign In</h1>
             <div class="auth-title-bar" aria-hidden="true"></div>
-            <p class="auth-subtitle">Sign in with your registered FiMi student or teacher account.</p>
+            <p class="auth-subtitle">Sign in with your registered FiMi account.</p>
 
             <?php if ($success_msg !== ''): ?>
-                <div class="alert alert-success" role="status"><span><?php echo e($success_msg); ?></span></div>
+                <div class="alert alert-success" role="status" aria-live="polite"><span><?php echo e($success_msg); ?></span></div>
             <?php endif; ?>
             <?php if ($warning_msg !== ''): ?>
                 <div class="alert alert-warning" role="alert"><span><?php echo e($warning_msg); ?></span></div>
@@ -130,12 +130,21 @@ require_once __DIR__ . '/includes/header.php';
                 <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
                 <div class="form-group">
                     <label for="login_email" class="form-label">Email Address</label>
-                    <input type="email" id="login_email" name="email" class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>" placeholder="user@internationalsch.edu" maxlength="100" autocomplete="email" value="<?php echo e($email); ?>" required>
+                    <input type="email" id="login_email" name="email"
+                        class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
+                        placeholder="user@internationalsch.edu" maxlength="100" autocomplete="email"
+                        value="<?php echo e($email); ?>"
+                        <?php echo $error_msg !== '' ? 'aria-invalid="true"' : ''; ?>
+                        aria-required="true" required>
                 </div>
                 <div class="form-group">
                     <label for="login_password" class="form-label">Password</label>
                     <div class="input-icon-wrap">
-                        <input type="password" id="login_password" name="password" class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>" placeholder="Enter your password" autocomplete="current-password" required>
+                        <input type="password" id="login_password" name="password"
+                            class="form-control <?php echo $error_msg !== '' ? 'is-invalid' : ''; ?>"
+                            placeholder="Enter your password" autocomplete="current-password"
+                            <?php echo $error_msg !== '' ? 'aria-invalid="true"' : ''; ?>
+                            aria-required="true" required>
                         <button type="button" class="toggle-password" data-target="#login_password" aria-label="Show password" aria-pressed="false">
                             <svg class="icon-eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />

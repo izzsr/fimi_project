@@ -5,16 +5,16 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Instant Assessment Feedback | FiMi (FitMind)';
+$page_title = 'Instant Assessment Feedback | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'quizzes';
+$active_nav = 'quizzes';
 
 $student_id = fimi_current_user_id();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $subject_id  = (int) ($_POST['subject_id'] ?? 0);
+    $subject_id = (int) ($_POST['subject_id'] ?? 0);
     $raw_answers = isset($_POST['answers']) && is_array($_POST['answers']) ? $_POST['answers'] : [];
-    $raw_qids    = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
+    $raw_qids = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null) || $subject_id <= 0 || !($pdo instanceof PDO)) {
         header('Location: take_quiz.php?error=invalid_submission');
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$attempt_data         = $_SESSION['last_quiz_result'] ?? null;
+$attempt_data = $_SESSION['last_quiz_result'] ?? null;
 $requested_attempt_id = (int) ($_GET['attempt'] ?? 0);
 
 if (
@@ -53,17 +53,17 @@ if (
 }
 
 $score_percentage = (float) $attempt_data['score_percentage'];
-$is_pass          = $score_percentage >= 50.0;
-$status_meta      = fimi_status_meta($score_percentage, false);
-$grade_letter     = fimi_grade($score_percentage);
+$is_pass = $score_percentage >= 50.0;
+$status_meta = fimi_status_meta($score_percentage, false);
+$grade_letter = fimi_grade($score_percentage);
 
-$ring_circ   = 326.73; // 2 * pi * 52
+$ring_circ = 326.73; // 2 * pi * 52
 $ring_offset = round($ring_circ * (1 - max(0, min(100, $score_percentage)) / 100), 2);
-$ring_tone   = $is_pass ? 'm3e-ring-fill--success' : 'm3e-ring-fill--danger';
+$ring_tone = $is_pass ? 'm3e-ring-fill--success' : 'm3e-ring-fill--danger';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <div class="quiz-arena">
             <section class="result-hero <?php echo $is_pass ? 'result-hero--pass' : 'result-hero--fail'; ?>">
@@ -80,7 +80,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
                 <div class="result-score-badge" style="position:relative; z-index:1;">
-                    <div class="m3e-ring-wrap m3e-ring-wrap--lg" aria-label="Score <?php echo e(number_format($score_percentage, 1)); ?> percent">
+                    <div class="m3e-ring-wrap m3e-ring-wrap--lg" role="img" aria-label="Score <?php echo e(number_format($score_percentage, 1)); ?> percent, Grade <?php echo e($grade_letter); ?>">
                         <svg class="m3e-ring-svg" viewBox="0 0 132 132" aria-hidden="true">
                             <circle class="m3e-ring-track" cx="66" cy="66" r="52" />
                             <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="66" cy="66" r="52"
@@ -88,7 +88,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 stroke-dashoffset="<?php echo $ring_circ; ?>"
                                 data-target-offset="<?php echo $ring_offset; ?>" />
                         </svg>
-                        <div class="m3e-ring-center">
+                        <div class="m3e-ring-center" aria-hidden="true">
                             <span class="m3e-ring-value"><?php echo e(number_format($score_percentage, 0)); ?>%</span>
                             <span class="m3e-ring-sub">Grade <?php echo e($grade_letter); ?></span>
                         </div>
@@ -114,12 +114,12 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="review-answer-grid">
                         <div class="review-answer-box <?php echo $res['is_correct'] ? 'review-answer-box--correct' : 'review-answer-box--wrong'; ?>">
                             <strong>Your Answer</strong>
-                            Option (<?php echo e($res['student_answer']); ?>)
+                            Option (<?php echo e($res['student_answer']); ?>)<?php if (!empty($res['student_answer_text'])): ?> &mdash; <?php echo e($res['student_answer_text']); ?><?php endif; ?>
                         </div>
                         <?php if (!$res['is_correct']): ?>
                             <div class="review-answer-box review-answer-box--correct">
                                 <strong>Correct Key</strong>
-                                Option (<?php echo e($res['correct_option']); ?>)
+                                Option (<?php echo e($res['correct_option']); ?>)<?php if (!empty($res['correct_option_text'])): ?> &mdash; <?php echo e($res['correct_option_text']); ?><?php endif; ?>
                             </div>
                         <?php endif; ?>
                     </div>

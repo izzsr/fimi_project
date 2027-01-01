@@ -5,19 +5,19 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
-$page_title  = 'Teacher Workstation | FiMi (FitMind)';
+$page_title = 'Teacher Workstation | FiMi (FitMind)';
 $page_layout = 'teacher';
 
-$teacher_id   = fimi_current_user_id();
+$teacher_id = fimi_current_user_id();
 $teacher_code = fimi_format_code('TC', $teacher_id);
 
-$active_students  = 0;
-$total_attempts   = 0;
-$cohort_avg       = 0.0;
+$active_students = 0;
+$total_attempts = 0;
+$cohort_avg = 0.0;
 $flagged_attempts = 0;
-$recent_cohort    = [];
+$recent_cohort = [];
 $recent_inquiries = [];
-$db_msg           = '';
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
@@ -31,8 +31,8 @@ if ($pdo instanceof PDO) {
         )->fetch(PDO::FETCH_ASSOC);
 
         if ($agg_row) {
-            $total_attempts   = (int) $agg_row['total_attempts'];
-            $cohort_avg       = (float) $agg_row['cohort_avg'];
+            $total_attempts = (int) $agg_row['total_attempts'];
+            $cohort_avg = (float) $agg_row['cohort_avg'];
             $flagged_attempts = (int) $agg_row['flagged_count'];
         }
 
@@ -53,23 +53,26 @@ if ($pdo instanceof PDO) {
     $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
 
-$ring_circ   = 238.76; // 2 * pi * 38
-$ring_pct    = $total_attempts > 0 ? max(0, min(100, $cohort_avg)) : 0;
+$ring_circ = 238.76; // 2 * pi * 38
+$ring_pct = $total_attempts > 0 ? max(0, min(100, $cohort_avg)) : 0;
 $ring_offset = round($ring_circ * (1 - $ring_pct / 100), 2);
-$ring_tone   = ($total_attempts > 0 && $cohort_avg < 50.0) ? 'm3e-ring-fill--danger' : 'm3e-ring-fill--success';
+$ring_tone = ($total_attempts > 0 && $cohort_avg < 50.0) ? 'm3e-ring-fill--danger' : 'm3e-ring-fill--success';
+$ring_label = $total_attempts > 0
+    ? 'Cohort average ' . number_format($cohort_avg, 1) . ' percent, Grade ' . fimi_grade($cohort_avg)
+    : 'No student quiz attempts recorded yet';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
-                <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo e($teacher_code); ?></span>
+                <span class="eyebrow">Teacher Workstation &middot; <?php echo e($teacher_code); ?></span>
                 <h1>Cohort Oversight &amp; Curriculum Control</h1>
-                <p>Manage Cambridge Year 9 Business &amp; Commerce revision units, MCQ banks, and student progress.</p>
+                <p>Manage Business &amp; Commerce revision units, MCQ banks, and student progress.</p>
             </div>
             <div class="portal-header-aside">
-                <div class="m3e-ring-wrap" aria-label="Cohort average <?php echo e(number_format($cohort_avg, 1)); ?> percent">
+                <div class="m3e-ring-wrap" role="img" aria-label="<?php echo e($ring_label); ?>">
                     <svg class="m3e-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
                         <circle class="m3e-ring-track" cx="48" cy="48" r="38" />
                         <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="48" cy="48" r="38"
@@ -77,7 +80,7 @@ require_once __DIR__ . '/../includes/header.php';
                             stroke-dashoffset="<?php echo $ring_circ; ?>"
                             data-target-offset="<?php echo $ring_offset; ?>" />
                     </svg>
-                    <div class="m3e-ring-center">
+                    <div class="m3e-ring-center" aria-hidden="true">
                         <span class="m3e-ring-value"><?php echo $total_attempts > 0 ? e(number_format($cohort_avg, 0) . '%') : '—'; ?></span>
                         <span class="m3e-ring-sub"><?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($cohort_avg)) : 'Cohort'; ?></span>
                     </div>
@@ -92,7 +95,7 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="kpi-grid-4" aria-label="Cohort metrics">
             <article class="kpi-box kpi-box--primary">
                 <div class="kpi-copy">
-                    <span class="kpi-label">Active Year 9 Students</span>
+                    <span class="kpi-label">Active Students</span>
                     <div class="kpi-value"><?php echo $active_students; ?></div>
                     <span class="kpi-sub">Registered active accounts</span>
                 </div>
@@ -152,30 +155,31 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
 
         <div class="stacked-panels">
-            <article class="panel-card">
+            <article class="panel-card" aria-labelledby="recentCohortHeading">
                 <div class="panel-card-header">
-                    <h2>Recent Student Cohort Activity</h2>
+                    <h2 id="recentCohortHeading">Recent Student Cohort Activity</h2>
                     <a href="student_logs.php" class="btn btn-tonal btn-pill">View All Logs &rarr;</a>
                 </div>
 
                 <?php if (!empty($recent_cohort)): ?>
-                    <div class="table-scroll">
+                    <div class="table-scroll" role="region" aria-label="Recent student cohort activity" tabindex="0">
                         <table class="data-table">
+                            <caption class="sr-only">Five most recent student quiz attempts across tracks</caption>
                             <thead>
                                 <tr>
-                                    <th>Attempt</th>
-                                    <th>Student</th>
-                                    <th>Subject</th>
-                                    <th>Score</th>
-                                    <th>Status</th>
-                                    <th>Date</th>
+                                    <th scope="col">Attempt</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Subject</th>
+                                    <th scope="col">Score</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Date</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php foreach ($recent_cohort as $row): ?>
                                     <?php
                                     $score = (float) $row['score_percentage'];
-                                    $meta  = fimi_status_meta($score, true);
+                                    $meta = fimi_status_meta($score, true);
                                     ?>
                                     <tr>
                                         <td class="col-title tabular-nums"><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></td>
@@ -196,9 +200,9 @@ require_once __DIR__ . '/../includes/header.php';
                 <?php endif; ?>
             </article>
 
-            <article class="panel-card panel-card--tinted" aria-label="Recent support inquiries">
+            <article class="panel-card panel-card--tinted" aria-labelledby="supportInquiriesHeading">
                 <div class="panel-card-header">
-                    <h2>Support Inquiries (FR-14)</h2>
+                    <h2 id="supportInquiriesHeading">Support Inquiries (FR-14)</h2>
                     <span class="inventory-count-pill"><?php echo count($recent_inquiries); ?> recent</span>
                 </div>
 

@@ -3,6 +3,10 @@ require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../database/seed.php';
 
+$is_local_env = isset($is_local)
+    ? (bool) $is_local
+    : in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+
 $has_users = false;
 if ($pdo instanceof PDO) {
     try {
@@ -12,17 +16,19 @@ if ($pdo instanceof PDO) {
     }
 }
 
-// Restrict diagnostics & seeding to Teacher role once accounts exist or outside localhost
-if ($has_users || !$is_local) {
-    fimi_require_auth('Teacher');
+// Restrict diagnostics & seeding strictly to Admin role once accounts exist or outside localhost.
+// Teachers and Students receive HTTP 403 Forbidden.
+if ($has_users || !$is_local_env) {
+    fimi_require_auth('Admin');
 }
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'Database Health & Schema Status | FiMi (FitMind)';
-$page_layout = (fimi_current_role() === 'Teacher') ? 'teacher' : 'public';
+$csrf_token = fimi_csrf_token();
+$page_title = 'Database Health & Schema Status | FiMi (FitMind)';
+$page_layout = (fimi_current_role() === 'Admin') ? 'admin' : 'public';
+$active_nav = 'diagnostics';
 
 $seed_message = '';
-$seed_error   = '';
+$seed_error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_seed'])) {
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
@@ -42,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['run_seed'])) {
                 $counts['attempts'],
                 $counts['inquiries']
             );
+            $has_users = true;
         } catch (Throwable $e) {
             error_log('[FiMi Seed Error] ' . $e->getMessage());
             $seed_error = 'Seed failed: ensure database/fimi_db.sql has been imported first.';
@@ -68,7 +75,7 @@ if ($pdo instanceof PDO) {
 
         foreach ($expected_tables as $tbl) {
             try {
-                $row_count        = (int) $pdo->query("SELECT COUNT(*) FROM `{$tbl}`")->fetchColumn();
+                $row_count = (int) $pdo->query("SELECT COUNT(*) FROM `{$tbl}`")->fetchColumn();
                 $table_statuses[] = ['name' => $tbl, 'exists' => true, 'count' => $row_count];
             } catch (Throwable $e) {
                 $table_statuses[] = ['name' => $tbl, 'exists' => false, 'count' => 0];
@@ -79,25 +86,25 @@ if ($pdo instanceof PDO) {
     }
 }
 
-$present     = count(array_filter($table_statuses, static fn(array $t): bool => $t['exists']));
-$total_tbls  = count($expected_tables);
-$health_pct  = $total_tbls > 0 ? round(($present / $total_tbls) * 100) : 0;
-$ring_circ   = 238.76;
+$present = count(array_filter($table_statuses, static fn(array $t): bool => $t['exists']));
+$total_tbls = count($expected_tables);
+$health_pct = $total_tbls > 0 ? round(($present / $total_tbls) * 100) : 0;
+$ring_circ = 238.76;
 $ring_offset = round($ring_circ * (1 - $health_pct / 100), 2);
-$ring_tone   = ($health_pct >= 100) ? 'm3e-ring-fill--success' : ($health_pct > 0 ? 'm3e-ring-fill--warning' : 'm3e-ring-fill--danger');
+$ring_tone = ($health_pct >= 100) ? 'm3e-ring-fill--success' : ($health_pct > 0 ? 'm3e-ring-fill--warning' : 'm3e-ring-fill--danger');
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
-                <span class="eyebrow">System Diagnostics &middot; NFR-03</span>
+                <span class="eyebrow">Admin System Diagnostics &middot; NFR-03</span>
                 <h1>3NF Database Connection &amp; Schema Status</h1>
                 <p>Live verification of the FiMi InnoDB relational schema and seeded records.</p>
             </div>
             <div class="portal-header-aside">
-                <div class="m3e-ring-wrap" aria-label="Schema health <?php echo (int) $health_pct; ?> percent">
+                <div class="m3e-ring-wrap" role="img" aria-label="Schema health <?php echo (int) $health_pct; ?> percent">
                     <svg class="m3e-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
                         <circle class="m3e-ring-track" cx="48" cy="48" r="38" />
                         <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="48" cy="48" r="38"
@@ -105,7 +112,7 @@ require_once __DIR__ . '/../includes/header.php';
                             stroke-dashoffset="<?php echo $ring_circ; ?>"
                             data-target-offset="<?php echo $ring_offset; ?>" />
                     </svg>
-                    <div class="m3e-ring-center">
+                    <div class="m3e-ring-center" aria-hidden="true">
                         <span class="m3e-ring-value"><?php echo (int) $health_pct; ?>%</span>
                         <span class="m3e-ring-sub">Schema</span>
                     </div>
@@ -114,13 +121,18 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
 
         <?php if ($seed_message !== ''): ?>
-            <div class="alert alert-success" role="status"><span><?php echo e($seed_message); ?></span></div>
+            <div class="alert alert-success" role="status" aria-live="polite"><span><?php echo e($seed_message); ?></span></div>
         <?php endif; ?>
         <?php if ($seed_error !== ''): ?>
             <div class="alert alert-danger" role="alert"><span><?php echo e($seed_error); ?></span></div>
         <?php endif; ?>
+        <?php if (!$has_users && $is_local_env): ?>
+            <div class="alert alert-warning" role="status">
+                <span><strong>First-Time Local Setup:</strong> No accounts exist yet. After seeding sample records below, this page is automatically locked to <strong>Admin</strong> accounts only.</span>
+            </div>
+        <?php endif; ?>
 
-        <section class="kpi-grid-4">
+        <section class="kpi-grid-4" aria-label="Database status summary">
             <article class="kpi-box <?php echo ($pdo instanceof PDO) ? 'kpi-box--success' : 'kpi-box--danger'; ?>">
                 <div class="kpi-copy">
                     <span class="kpi-label">PDO Connection</span>
@@ -161,27 +173,33 @@ require_once __DIR__ . '/../includes/header.php';
             </article>
         </section>
 
-        <section class="panel-card">
+        <section class="panel-card" aria-labelledby="liveTableHeading">
             <div class="panel-card-header">
-                <h2>Live Table Inspection</h2>
-                <form action="db_status.php" method="POST" class="inline-form">
-                    <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
-                    <button type="submit" name="run_seed" value="1" class="btn btn-primary btn-pill"
-                        data-loader-label="Seeding database…"
-                        <?php echo !($pdo instanceof PDO) ? 'disabled' : ''; ?>>
-                        Initialize / Seed Sample Data
-                    </button>
-                </form>
+                <h2 id="liveTableHeading">Live Table Inspection</h2>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                    <?php if (fimi_current_role() === 'Admin'): ?>
+                        <a href="../admin/dashboard.php" class="btn btn-outline btn-pill">&larr; Admin Overview</a>
+                    <?php endif; ?>
+                    <form action="db_status.php" method="POST" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="<?php echo e($csrf_token); ?>">
+                        <button type="submit" name="run_seed" value="1" class="btn btn-primary btn-pill"
+                            data-loader-label="Seeding database…"
+                            <?php echo !($pdo instanceof PDO) ? 'disabled' : ''; ?>>
+                            Initialize / Seed Sample Data
+                        </button>
+                    </form>
+                </div>
             </div>
 
             <?php if (!empty($table_statuses)): ?>
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Live database table inspection" tabindex="0">
                     <table class="data-table">
+                        <caption class="sr-only">Database schema table presence and live row counts</caption>
                         <thead>
                             <tr>
-                                <th>Table Name</th>
-                                <th>Schema Status</th>
-                                <th>Live Row Count</th>
+                                <th scope="col">Table Name</th>
+                                <th scope="col">Schema Status</th>
+                                <th scope="col">Live Row Count</th>
                             </tr>
                         </thead>
                         <tbody>

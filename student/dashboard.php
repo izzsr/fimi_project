@@ -5,30 +5,30 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Student Dashboard | FiMi (FitMind)';
+$page_title = 'Student Dashboard | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'dashboard';
+$active_nav = 'dashboard';
 
-$student_id   = fimi_current_user_id();
+$student_id = fimi_current_user_id();
 $student_code = fimi_format_code('ST', $student_id);
 $student_name = $_SESSION['full_name'] ?? 'Student';
-$initials     = fimi_initials($student_name);
+$initials = fimi_initials($student_name);
 
-$total_attempts  = 0;
-$avg_score       = 0.0;
-$active_modules  = 0;
+$total_attempts = 0;
+$avg_score = 0.0;
+$active_modules = 0;
 $recent_attempts = [];
-$latest_attempt  = null;
-$db_msg          = '';
+$latest_attempt = null;
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
-        $metrics         = fimi_get_student_metrics($pdo, $student_id);
-        $total_attempts  = $metrics['total_attempts'];
-        $avg_score       = $metrics['avg_score'];
-        $active_modules  = $metrics['active_modules'];
+        $metrics = fimi_get_student_metrics($pdo, $student_id);
+        $total_attempts = $metrics['total_attempts'];
+        $avg_score = $metrics['avg_score'];
+        $active_modules = $metrics['active_modules'];
         $recent_attempts = fimi_get_student_attempts($pdo, $student_id, 5, 0);
-        $latest_attempt  = $recent_attempts[0] ?? null;
+        $latest_attempt = $recent_attempts[0] ?? null;
     } catch (Throwable $e) {
         error_log('[FiMi Student Dashboard Error] ' . $e->getMessage());
         $db_msg = 'Unable to load dashboard metrics right now.';
@@ -37,23 +37,26 @@ if ($pdo instanceof PDO) {
     $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
 
-$ring_circ   = 238.76; // 2 * pi * 38
-$ring_pct    = $total_attempts > 0 ? max(0, min(100, $avg_score)) : 0;
+$ring_circ = 238.76; // 2 * pi * 38
+$ring_pct = $total_attempts > 0 ? max(0, min(100, $avg_score)) : 0;
 $ring_offset = round($ring_circ * (1 - $ring_pct / 100), 2);
-$ring_tone   = ($total_attempts > 0 && $avg_score < 50.0) ? 'm3e-ring-fill--danger' : 'm3e-ring-fill--success';
+$ring_tone = ($total_attempts > 0 && $avg_score < 50.0) ? 'm3e-ring-fill--danger' : 'm3e-ring-fill--success';
+$ring_label = $total_attempts > 0
+    ? 'Cumulative average score ' . number_format($avg_score, 1) . ' percent, Grade ' . fimi_grade($avg_score)
+    : 'No quiz attempts recorded yet';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
                 <span class="eyebrow">Student Portal &middot; <?php echo e($student_code); ?></span>
                 <h1>Welcome back, <?php echo e($student_name); ?></h1>
-                <p>Track your Cambridge Lower Secondary Year 9 Business &amp; Commerce revision progress.</p>
+                <p>Track your Cambridge Lower Secondary Business &amp; Commerce revision progress.</p>
             </div>
             <div class="portal-header-aside">
-                <div class="m3e-ring-wrap" aria-label="Cumulative average score <?php echo e(number_format($avg_score, 1)); ?> percent">
+                <div class="m3e-ring-wrap" role="img" aria-label="<?php echo e($ring_label); ?>">
                     <svg class="m3e-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
                         <circle class="m3e-ring-track" cx="48" cy="48" r="38" />
                         <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="48" cy="48" r="38"
@@ -61,7 +64,7 @@ require_once __DIR__ . '/../includes/header.php';
                             stroke-dashoffset="<?php echo $ring_circ; ?>"
                             data-target-offset="<?php echo $ring_offset; ?>" />
                     </svg>
-                    <div class="m3e-ring-center">
+                    <div class="m3e-ring-center" aria-hidden="true">
                         <span class="m3e-ring-value"><?php echo $total_attempts > 0 ? e(number_format($avg_score, 0) . '%') : '—'; ?></span>
                         <span class="m3e-ring-sub"><?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($avg_score)) : 'Start'; ?></span>
                     </div>
@@ -143,7 +146,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <span class="profile-avatar" aria-hidden="true"><?php echo e($initials); ?></span>
                 <div>
                     <h3 style="font-size:1.18rem; margin-bottom:0.14rem;"><?php echo e($student_name); ?></h3>
-                    <p style="font-size:0.86rem; color:var(--text-muted);"><?php echo e($student_code); ?> &middot; Cambridge Year 9 Lower Secondary</p>
+                    <p style="font-size:0.86rem; color:var(--text-muted);"><?php echo e($student_code); ?> &middot; Cambridge Lower Secondary</p>
                 </div>
             </div>
 
@@ -167,29 +170,30 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </section>
 
-        <section class="panel-card">
+        <section class="panel-card" aria-labelledby="recentSnapshotHeading">
             <div class="panel-card-header">
-                <h2>Recent Assessment Snapshot</h2>
+                <h2 id="recentSnapshotHeading">Recent Assessment Snapshot</h2>
                 <a href="generate_pdf.php" class="btn btn-primary btn-pill" data-loader-label="Generating PDF dossier…">Download PDF Report</a>
             </div>
 
             <?php if (!empty($recent_attempts)): ?>
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Recent assessment snapshot" tabindex="0">
                     <table class="data-table">
+                        <caption class="sr-only">Five most recent quiz attempts with scores and dates</caption>
                         <thead>
                             <tr>
-                                <th>Attempt ID</th>
-                                <th>Subject Track</th>
-                                <th>Result</th>
-                                <th>Score (%)</th>
-                                <th>Date</th>
+                                <th scope="col">Attempt ID</th>
+                                <th scope="col">Subject Track</th>
+                                <th scope="col">Result</th>
+                                <th scope="col">Score (%)</th>
+                                <th scope="col">Date</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($recent_attempts as $row): ?>
                                 <?php
                                 $score = (float) $row['score_percentage'];
-                                $meta  = fimi_status_meta($score, false);
+                                $meta = fimi_status_meta($score, false);
                                 ?>
                                 <tr>
                                     <td class="col-title tabular-nums"><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></td>

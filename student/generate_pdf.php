@@ -17,9 +17,9 @@ if (!($pdo instanceof PDO)) {
 
 require_once $fpdf_path;
 
-$student_id    = fimi_current_user_id();
-$student_code  = fimi_format_code('ST', $student_id);
-$student_name  = $_SESSION['full_name'] ?? 'Student';
+$student_id = fimi_current_user_id();
+$student_code = fimi_format_code('ST', $student_id);
+$student_name = $_SESSION['full_name'] ?? 'Student';
 $student_email = $_SESSION['email'] ?? 'N/A';
 
 function pdf_text(string $text): string
@@ -37,9 +37,9 @@ function pdf_fit_text(string $text, int $max_chars): string
     return pdf_text(mb_substr($clean, 0, max(1, $max_chars - 3)) . '...');
 }
 
-$attempts       = [];
+$attempts = [];
 $total_attempts = 0;
-$avg_score      = 0.0;
+$avg_score = 0.0;
 
 try {
     $kpi = $pdo->prepare(
@@ -48,9 +48,9 @@ try {
          WHERE user_id = :uid'
     );
     $kpi->execute([':uid' => $student_id]);
-    $row            = $kpi->fetch(PDO::FETCH_ASSOC);
+    $row = $kpi->fetch(PDO::FETCH_ASSOC);
     $total_attempts = (int) ($row['total_attempts'] ?? 0);
-    $avg_score      = (float) ($row['avg_score'] ?? 0.0);
+    $avg_score = (float) ($row['avg_score'] ?? 0.0);
 
     $stmt = $pdo->prepare(
         'SELECT qa.attempt_id, qa.total_question, qa.correct_count, qa.score_percentage,
@@ -108,9 +108,9 @@ class FiMiProgressPDF extends FPDF
                 $supported = [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_GIF];
                 if (in_array($img_info[2], $supported, true)) {
                     $target_h = 15.0;
-                    $calc_w   = $target_h * ($img_info[0] / $img_info[1]);
-                    $draw_w   = min(22.0, $calc_w);
-                    $draw_h   = ($draw_w < $calc_w) ? 0.0 : $target_h;
+                    $calc_w = $target_h * ($img_info[0] / $img_info[1]);
+                    $draw_w = min(22.0, $calc_w);
+                    $draw_h = ($draw_w < $calc_w) ? 0.0 : $target_h;
 
                     try {
                         $this->Image($this->logo_path, 15, 11, $draw_w, $draw_h);
@@ -132,7 +132,7 @@ class FiMiProgressPDF extends FPDF
         $this->SetTextColor(90, 101, 115);
         $this->SetFont('Helvetica', '', 8.5);
         $this->SetX($text_x);
-        $this->Cell(102, 4.3, 'Cambridge Lower Secondary - Year 9 Business & Commerce', 0, 1, 'L');
+        $this->Cell(102, 4.3, 'Cambridge Lower Secondary - Business & Commerce', 0, 1, 'L');
 
         $this->SetFont('Helvetica', 'B', 8.5);
         $this->SetTextColor(30, 58, 95);
@@ -185,16 +185,16 @@ class FiMiProgressPDF extends FPDF
 }
 
 $logo_fs_path = __DIR__ . '/../assets/images/logo.png';
-$standing     = ($total_attempts === 0)
+$standing = ($total_attempts === 0)
     ? 'No Attempts Recorded'
     : ($avg_score >= 50.0 ? 'Satisfactory' : 'Requires Academic Review');
-$avg_display  = ($total_attempts > 0)
+$avg_display = ($total_attempts > 0)
     ? number_format($avg_score, 1) . '% (Grade ' . fimi_grade($avg_score) . ')'
     : 'N/A';
 
 $pdf = new FiMiProgressPDF('P', 'mm', 'A4');
-$pdf->logo_path   = $logo_fs_path;
-$pdf->report_ref  = 'FIMI-' . date('Ymd-His');
+$pdf->logo_path = $logo_fs_path;
+$pdf->report_ref = 'FIMI-' . date('Ymd-His');
 $pdf->issued_date = date('d M Y');
 $pdf->AliasNbPages();
 $pdf->SetTitle('FiMi Student Progress Report - ' . $student_name);
@@ -216,7 +216,7 @@ $meta_rows = [
     ['Student Name', pdf_fit_text($student_name, 42), 'Student ID', $student_code],
     ['Email Address', pdf_fit_text($student_email, 42), 'Total Attempts', (string) $total_attempts],
     ['Cumulative Average', $avg_display, 'Academic Standing', $standing],
-    ['Curriculum Track', 'Year 9 Business & Commerce', 'Generated Timestamp', date('d M Y, H:i') . ' MYT'],
+    ['Curriculum Track', 'Business & Commerce', 'Generated Timestamp', date('d M Y, H:i') . ' MYT'],
 ];
 
 foreach ($meta_rows as $mr) {
@@ -255,10 +255,10 @@ if (empty($attempts)) {
     $pdf->Cell(180, 11, 'No quiz attempts have been recorded for this student account.', 'B', 1, 'C');
 } else {
     foreach ($attempts as $i => $row) {
-        $pct   = (float) $row['score_percentage'];
+        $pct = (float) $row['score_percentage'];
         $grade = fimi_grade($pct);
-        $pass  = ($pct >= 50.0);
-        $fill  = ($i % 2 === 1);
+        $pass = ($pct >= 50.0);
+        $fill = ($i % 2 === 1);
 
         $pdf->SetFillColor(248, 249, 251);
         $pdf->SetDrawColor(226, 232, 240);

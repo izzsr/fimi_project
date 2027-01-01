@@ -14,7 +14,7 @@ function e(?string $value): string
 }
 
 /**
- * Format numeric primary keys into SDD display codes (e.g. ST0000001, AT0000001).
+ * Format numeric primary keys into SDD display codes (e.g. ST0000001, AT0000001, AD0000001).
  */
 function fimi_format_code(string $prefix, int $id): string
 {
@@ -26,18 +26,58 @@ function fimi_format_code(string $prefix, int $id): string
  */
 function fimi_initials(string $full_name): string
 {
-    $parts    = preg_split('/\s+/', trim($full_name)) ?: [];
+    $parts = preg_split('/\s+/', trim($full_name)) ?: [];
     $initials = '';
     foreach (array_slice($parts, 0, 2) as $part) {
         if ($part !== '') {
             $initials .= strtoupper(mb_substr($part, 0, 1));
         }
     }
-    return $initials !== '' ? $initials : 'ST';
+    return $initials !== '' ? $initials : 'U';
 }
 
 /**
- * Map numeric percentage to letter grade using PHP 8 match (true) (Lecture 9 Slide 33).
+ * Return only non-blank MCQ options (A-D) for a question row.
+ * Supports 2-, 3-, and 4-option questions safely.
+ */
+function fimi_extract_question_options(array $question): array
+{
+    $options = [];
+    foreach (['A' => 'option_a', 'B' => 'option_b', 'C' => 'option_c', 'D' => 'option_d'] as $letter => $col) {
+        $val = trim((string) ($question[$col] ?? ''));
+        if ($val !== '') {
+            $options[$letter] = $val;
+        }
+    }
+    return $options;
+}
+
+/**
+ * Map a user role to its home dashboard relative path.
+ */
+function fimi_dashboard_path(string $role): string
+{
+    return match ($role) {
+        'Admin' => 'admin/dashboard.php',
+        'Teacher' => 'teacher/dashboard.php',
+        default => 'student/dashboard.php',
+    };
+}
+
+/**
+ * Map a user role to its display ID prefix.
+ */
+function fimi_role_prefix(string $role): string
+{
+    return match ($role) {
+        'Admin' => 'AD',
+        'Teacher' => 'TC',
+        default => 'ST',
+    };
+}
+
+/**
+ * Map numeric percentage to letter grade using PHP 8 match (true).
  */
 function fimi_grade(float $score): string
 {
@@ -46,7 +86,7 @@ function fimi_grade(float $score): string
         $score >= 75.0 => 'B',
         $score >= 60.0 => 'C',
         $score >= 50.0 => 'D',
-        default        => 'F',
+        default => 'F',
     };
 }
 
@@ -56,23 +96,23 @@ function fimi_grade(float $score): string
 function fimi_status_meta(float $score, bool $is_teacher = false): array
 {
     return match (true) {
-        $score < 50.0  => [
-            'label'      => $is_teacher ? 'NEEDS SUPPORT (<50%)' : 'NEEDS REVISION',
+        $score < 50.0 => [
+            'label' => $is_teacher ? 'NEEDS SUPPORT (<50%)' : 'NEEDS REVISION',
             'pill_class' => 'badge-pill--danger',
             'text_class' => 'text-danger',
         ],
         $score >= 85.0 => [
-            'label'      => 'EXCELLENT PASS',
+            'label' => 'EXCELLENT PASS',
             'pill_class' => 'badge-pill--success',
             'text_class' => 'text-success',
         ],
         $score >= 75.0 => [
-            'label'      => 'PASS',
+            'label' => 'PASS',
             'pill_class' => '',
             'text_class' => 'text-success',
         ],
-        default        => [
-            'label'      => 'MODERATE PASS',
+        default => [
+            'label' => 'MODERATE PASS',
             'pill_class' => 'badge-pill--warning',
             'text_class' => 'text-muted',
         ],
@@ -80,20 +120,20 @@ function fimi_status_meta(float $score, bool $is_teacher = false): array
 }
 
 /**
- * Compute safe LIMIT/OFFSET pagination metadata (DITM 2123 Lecture 12 Slide 14).
+ * Compute safe LIMIT/OFFSET pagination metadata.
  */
 function fimi_paginate(int $total_rows, int $per_page, int $requested_page): array
 {
     $per_page = max(1, $per_page);
-    $pages    = max(1, (int) ceil($total_rows / $per_page));
-    $page     = max(1, min($pages, $requested_page));
-    $offset   = ($page - 1) * $per_page;
+    $pages = max(1, (int) ceil($total_rows / $per_page));
+    $page = max(1, min($pages, $requested_page));
+    $offset = ($page - 1) * $per_page;
 
     return [
-        'total'    => $total_rows,
+        'total' => $total_rows,
         'per_page' => $per_page,
-        'pages'    => $pages,
-        'page'     => $page,
-        'offset'   => $offset,
+        'pages' => $pages,
+        'page' => $page,
+        'offset' => $offset,
     ];
 }

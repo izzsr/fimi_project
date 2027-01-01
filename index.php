@@ -3,24 +3,24 @@ require_once __DIR__ . '/includes/auth_guard.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/services.php';
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'FiMi (FitMind) | Cambridge Year 9 Revision in Business & Commerce';
+$csrf_token = fimi_csrf_token();
+$page_title = 'FiMi (FitMind) | Revision in Business & Commerce';
 $page_layout = 'public';
-$active_nav  = 'home';
+$active_nav = 'home';
 
 $is_logged_in = fimi_is_logged_in();
-$user_role    = fimi_current_role();
+$user_role = fimi_current_role();
 
-$inquiry_success  = (($_GET['inquiry'] ?? '') === 'sent') ? 'Thank you! Your inquiry has been received by the FiMi team.' : '';
-$inquiry_error    = '';
-$old_sender_name  = $is_logged_in ? ($_SESSION['full_name'] ?? '') : '';
+$inquiry_success = (($_GET['inquiry'] ?? '') === 'sent') ? 'Thank you! Your inquiry has been received by the FiMi team.' : '';
+$inquiry_error = '';
+$old_sender_name = $is_logged_in ? ($_SESSION['full_name'] ?? '') : '';
 $old_sender_email = $is_logged_in ? ($_SESSION['email'] ?? '') : '';
-$old_message      = '';
+$old_message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_inquiry'])) {
-    $old_sender_name  = trim($_POST['sender_name'] ?? '');
+    $old_sender_name = trim($_POST['sender_name'] ?? '');
     $old_sender_email = trim($_POST['sender_email'] ?? '');
-    $old_message      = trim($_POST['message'] ?? '');
+    $old_message = trim($_POST['message'] ?? '');
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
         $inquiry_error = 'Invalid security token. Please refresh the page and try again.';
@@ -62,21 +62,26 @@ if ($pdo instanceof PDO) {
     }
 }
 
-$featured_subject  = $subjects[0] ?? null;
-$primary_cta_href  = $is_logged_in ? ($user_role === 'Teacher' ? 'teacher/dashboard.php' : 'student/dashboard.php') : 'register.php';
+$featured_subject = $subjects[0] ?? null;
+$primary_cta_href = $is_logged_in ? fimi_dashboard_path($user_role) : 'register.php';
 $primary_cta_label = $is_logged_in ? 'Go to My Dashboard' : 'Get Started as Student';
-$notes_target      = $is_logged_in ? ($user_role === 'Teacher' ? 'teacher/manage_notes.php' : 'student/view_notes.php') : 'index.php#curriculum';
+$notes_target = match (true) {
+    $is_logged_in && $user_role === 'Teacher' => 'teacher/manage_notes.php',
+    $is_logged_in && $user_role === 'Admin' => 'admin/dashboard.php',
+    $is_logged_in => 'student/view_notes.php',
+    default => 'index.php#curriculum',
+};
 
 require_once __DIR__ . '/includes/header.php';
 ?>
-<main>
+<main id="main-content" tabindex="-1">
     <section class="hero-section">
         <div class="container hero-grid">
             <div class="hero-content">
-                <span class="badge-pill badge-pill--uppercase">Cambridge Lower Secondary &middot; Year 9</span>
-                <h1 class="m3e-display-emphasized">Empowering Cambridge Year 9 Revision in Business &amp; Commerce</h1>
+                <span class="badge-pill badge-pill--uppercase">Cambridge Lower Secondary</span>
+                <h1 class="m3e-display-emphasized">Empowering Revision in Business &amp; Commerce</h1>
                 <p class="hero-lead">
-                    A syllabus-aligned interactive e-learning platform developed in direct collaboration
+                    A syllabus-aligned interactive e-learning platform for Year 9 students, developed in direct collaboration
                     with Ranjenii Subramaniam, International School.
                 </p>
                 <div class="hero-cta-group">
@@ -91,7 +96,7 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="hero-visual-card">
                     <div class="hero-visual-top">
                         <span class="badge-pill"><?php echo e($featured_subject['subject_name'] ?? 'Business & Commerce'); ?></span>
-                        <span class="inventory-count-pill">Year 9</span>
+                        <span class="inventory-count-pill"><?php echo count($subjects); ?> Track(s)</span>
                     </div>
                     <h2>A clearer path to understanding.</h2>
                     <div class="mini-pillar-grid">
@@ -150,7 +155,7 @@ require_once __DIR__ . '/includes/header.php';
                             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                         </svg></div>
                     <h3>Real-time PHP Feedback</h3>
-                    <p>Sub-second scoring across <?php echo $total_questions; ?> MCQ items with conceptual rationales.</p>
+                    <p>Sub-second scoring across <?php echo $total_questions; ?> MCQ items with flexible 2–4 option support and conceptual rationales.</p>
                 </article>
                 <article class="feature-card">
                     <div class="icon-tile icon-tile--tertiary" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -164,7 +169,7 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="curriculum-tracks-wrap">
                 <div class="section-header-row">
-                    <h2>Available Year 9 Curriculum Tracks</h2>
+                    <h2>Available Curriculum Tracks</h2>
                     <span class="inventory-count-pill"><?php echo count($subjects); ?> active track(s)</span>
                 </div>
                 <?php if (!empty($subjects)): ?>
@@ -172,11 +177,11 @@ require_once __DIR__ . '/includes/header.php';
                         <?php foreach ($subjects as $sub): ?>
                             <article class="feature-card">
                                 <div class="hero-visual-top">
-                                    <span class="badge-pill"><?php echo e($sub['curriculum_level']); ?></span>
+                                    <span class="badge-pill">Active Track</span>
                                     <span class="curriculum-track-id"><?php echo e(fimi_format_code('SB', (int) $sub['subject_id'])); ?></span>
                                 </div>
                                 <h3><?php echo e($sub['subject_name']); ?></h3>
-                                <p><?php echo e($sub['description'] ?: 'Cambridge Lower Secondary Year 9 revision track.'); ?></p>
+                                <p><?php echo e($sub['description'] ?: 'Cambridge Lower Secondary revision track.'); ?></p>
                                 <div class="curriculum-track-stats">
                                     <span class="badge-pill badge-pill--success"><?php echo (int) $sub['note_count']; ?> Revision Notes</span>
                                     <span class="badge-pill badge-pill--uppercase"><?php echo (int) $sub['question_count']; ?> Practice Questions</span>
@@ -198,13 +203,13 @@ require_once __DIR__ . '/includes/header.php';
             <div class="about-blurb">
                 <span class="eyebrow">About FitMind</span>
                 <h2>Learning is better together.</h2>
-                <p>FitMind supports accessible, focused revision for Cambridge Year 9 Business &amp; Commerce in collaboration with Ranjenii Subramaniam, International School.</p>
+                <p>FitMind supports accessible, focused revision for Business &amp; Commerce in collaboration with Ranjenii Subramaniam, International School.</p>
                 <a href="about.php" class="inline-icon-link">Questions? Learn more &amp; contact our team &rarr;</a>
             </div>
             <article class="contact-card">
                 <h3>Contact &amp; support</h3>
                 <?php if ($inquiry_success !== ''): ?>
-                    <div class="alert alert-success" role="status"><span><?php echo e($inquiry_success); ?></span></div>
+                    <div class="alert alert-success" role="status" aria-live="polite"><span><?php echo e($inquiry_success); ?></span></div>
                 <?php endif; ?>
                 <div id="inquiryErrorBox" class="alert alert-danger <?php echo $inquiry_error === '' ? 'is-hidden' : ''; ?>" role="alert">
                     <span id="inquiryErrorText"><?php echo e($inquiry_error); ?></span>
@@ -214,16 +219,16 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="form-row-2">
                         <div class="form-group">
                             <label for="sender_name" class="form-label">Full Name</label>
-                            <input type="text" id="sender_name" name="sender_name" class="form-control" placeholder="Your full name" maxlength="100" value="<?php echo e($old_sender_name); ?>" required>
+                            <input type="text" id="sender_name" name="sender_name" class="form-control" placeholder="Your full name" maxlength="100" autocomplete="name" value="<?php echo e($old_sender_name); ?>" aria-required="true" required>
                         </div>
                         <div class="form-group">
                             <label for="sender_email" class="form-label">Email Address</label>
-                            <input type="email" id="sender_email" name="sender_email" class="form-control" placeholder="you@school.edu" maxlength="100" value="<?php echo e($old_sender_email); ?>" required>
+                            <input type="email" id="sender_email" name="sender_email" class="form-control" placeholder="you@school.edu" maxlength="100" autocomplete="email" value="<?php echo e($old_sender_email); ?>" aria-required="true" required>
                         </div>
                     </div>
                     <div class="form-group">
                         <label for="message" class="form-label">Message</label>
-                        <textarea id="message" name="message" class="form-control" placeholder="How can we help?" required><?php echo e($old_message); ?></textarea>
+                        <textarea id="message" name="message" class="form-control" placeholder="How can we help?" aria-required="true" required><?php echo e($old_message); ?></textarea>
                     </div>
                     <button type="submit" name="submit_inquiry" value="1" class="btn btn-primary btn-lg btn-block">Submit Inquiry</button>
                 </form>

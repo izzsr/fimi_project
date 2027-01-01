@@ -3,22 +3,22 @@ require_once __DIR__ . '/includes/auth_guard.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/services.php';
 
-$csrf_token  = fimi_csrf_token();
-$page_title  = 'About FiMi (FitMind) | Quality Education & Project Team';
+$csrf_token = fimi_csrf_token();
+$page_title = 'About FiMi (FitMind) | Quality Education & Project Team';
 $page_layout = 'public';
-$active_nav  = 'about';
+$active_nav = 'about';
 
-$is_logged_in     = fimi_is_logged_in();
-$inquiry_success  = (($_GET['inquiry'] ?? '') === 'sent') ? 'Thank you! Your inquiry has been logged for our team.' : '';
-$inquiry_error    = '';
-$old_sender_name  = $is_logged_in ? ($_SESSION['full_name'] ?? '') : '';
+$is_logged_in = fimi_is_logged_in();
+$inquiry_success = (($_GET['inquiry'] ?? '') === 'sent') ? 'Thank you! Your inquiry has been logged for our team.' : '';
+$inquiry_error = '';
+$old_sender_name = $is_logged_in ? ($_SESSION['full_name'] ?? '') : '';
 $old_sender_email = $is_logged_in ? ($_SESSION['email'] ?? '') : '';
-$old_message      = '';
+$old_message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_inquiry'])) {
-    $old_sender_name  = trim($_POST['sender_name'] ?? '');
+    $old_sender_name = trim($_POST['sender_name'] ?? '');
     $old_sender_email = trim($_POST['sender_email'] ?? '');
-    $old_message      = trim($_POST['message'] ?? '');
+    $old_message = trim($_POST['message'] ?? '');
 
     if (!fimi_verify_csrf($_POST['csrf_token'] ?? null)) {
         $inquiry_error = 'Invalid security token. Please refresh the page and try again.';
@@ -64,12 +64,12 @@ $team = [
 
 require_once __DIR__ . '/includes/header.php';
 ?>
-<main>
+<main id="main-content" tabindex="-1">
     <section class="page-banner">
         <div class="container">
             <span class="badge-pill badge-pill--uppercase">About FitMind &middot; UN SDG 4.1</span>
-            <h1 class="m3e-display-emphasized">Accessible Academic Revision for Cambridge Year 9</h1>
-            <p>FiMi (FitMind) is an interactive e-learning and revision platform built in collaboration with subject teacher <strong>Ranjenii Subramaniam</strong> (International School) for Cambridge Lower Secondary Year 9 Business &amp; Commerce students.</p>
+            <h1 class="m3e-display-emphasized">Accessible Academic Revision for Business &amp; Commerce</h1>
+            <p>FiMi (FitMind) is an interactive e-learning and revision platform built in collaboration with subject teacher <strong>Ranjenii Subramaniam</strong> (International School) for Cambridge Lower Secondary Year 9 students.</p>
             <div class="stat-strip" aria-label="Live platform totals">
                 <div class="stat-strip-item"><strong><?php echo (int) $platform_stats['students']; ?></strong><span>Registered Students</span></div>
                 <div class="stat-strip-item"><strong><?php echo (int) $platform_stats['notes']; ?></strong><span>Revision Units</span></div>
@@ -94,7 +94,7 @@ require_once __DIR__ . '/includes/header.php';
                                     <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
                                 </svg></div>
                             <h3><?php echo e($sub['subject_name']); ?></h3>
-                            <p><?php echo e($sub['description'] ?: 'Aligned with ' . $sub['curriculum_level'] . ' syllabus objectives.'); ?></p>
+                            <p><?php echo e($sub['description'] ?: 'Aligned with Cambridge Lower Secondary syllabus objectives.'); ?></p>
                             <div class="curriculum-track-stats">
                                 <span class="badge-pill badge-pill--success"><?php echo (int) $sub['note_count']; ?> Notes</span>
                                 <span class="badge-pill badge-pill--uppercase"><?php echo (int) $sub['question_count']; ?> Questions</span>
@@ -113,7 +113,7 @@ require_once __DIR__ . '/includes/header.php';
     <section class="contact-section">
         <div class="container contact-grid">
             <div>
-                <span class="eyebrow">UTeM &middot; DITU3934 | DITM2123</span>
+                <span class="eyebrow">DITU3934 System Development Workshop | DITM 2123 Web Programming | 2026/2027</span>
                 <h2>Development &amp; Academic Team</h2>
                 <p>Engineered by Year 2 Diploma in Computer Science students at Universiti Teknikal Malaysia Melaka (UTeM) under the supervision of Muhammad Irfan bin Azmin and Ts. Norazlin Binti Mohammed.</p>
                 <div class="team-grid">
@@ -133,7 +133,7 @@ require_once __DIR__ . '/includes/header.php';
             <article class="contact-card" id="contact-form">
                 <h3>Contact &amp; support</h3>
                 <?php if ($inquiry_success !== ''): ?>
-                    <div class="alert alert-success" role="status"><span><?php echo e($inquiry_success); ?></span></div>
+                    <div class="alert alert-success" role="status" aria-live="polite"><span><?php echo e($inquiry_success); ?></span></div>
                 <?php endif; ?>
                 <div id="inquiryErrorBox" class="alert alert-danger <?php echo $inquiry_error === '' ? 'is-hidden' : ''; ?>" role="alert">
                     <span id="inquiryErrorText"><?php echo e($inquiry_error); ?></span>
@@ -143,16 +143,16 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="form-row-2">
                         <div class="form-group">
                             <label for="sender_name" class="form-label">Full Name</label>
-                            <input type="text" id="sender_name" name="sender_name" class="form-control" placeholder="Your full name" maxlength="100" value="<?php echo e($old_sender_name); ?>" required>
+                            <input type="text" id="sender_name" name="sender_name" class="form-control" placeholder="Your full name" maxlength="100" autocomplete="name" value="<?php echo e($old_sender_name); ?>" aria-required="true" required>
                         </div>
                         <div class="form-group">
                             <label for="sender_email" class="form-label">Email Address</label>
-                            <input type="email" id="sender_email" name="sender_email" class="form-control" placeholder="you@school.edu" maxlength="100" value="<?php echo e($old_sender_email); ?>" required>
+                            <input type="email" id="sender_email" name="sender_email" class="form-control" placeholder="you@school.edu" maxlength="100" autocomplete="email" value="<?php echo e($old_sender_email); ?>" aria-required="true" required>
                         </div>
                     </div>
                     <div class="form-group">
                         <label for="message" class="form-label">Message</label>
-                        <textarea id="message" name="message" class="form-control" placeholder="How can we help?" required><?php echo e($old_message); ?></textarea>
+                        <textarea id="message" name="message" class="form-control" placeholder="How can we help?" aria-required="true" required><?php echo e($old_message); ?></textarea>
                     </div>
                     <button type="submit" name="submit_inquiry" value="1" class="btn btn-primary btn-lg btn-block">Submit Inquiry</button>
                 </form>

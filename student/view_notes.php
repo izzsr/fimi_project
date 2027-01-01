@@ -5,21 +5,21 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Modular Revision Notes Directory | FiMi (FitMind)';
+$page_title = 'Modular Revision Notes Directory | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'notes';
+$active_nav = 'notes';
 
 $selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$keyword             = trim($_GET['q'] ?? '');
+$keyword = trim($_GET['q'] ?? '');
 
 $subjects = [];
-$notes    = [];
-$db_msg   = '';
+$notes = [];
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
         $subjects = fimi_get_active_subjects($pdo, false);
-        $notes    = fimi_search_notes($pdo, $selected_subject_id, $keyword);
+        $notes = fimi_search_notes($pdo, $selected_subject_id, $keyword);
     } catch (Throwable $e) {
         error_log('[FiMi View Notes Error] ' . $e->getMessage());
         $db_msg = 'Unable to load revision notes right now. Please try again.';
@@ -38,16 +38,16 @@ foreach ($subjects as $sub) {
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
             <div class="portal-header-copy">
                 <span class="eyebrow">Your Learning Library</span>
                 <h1>Modular Revision Notes Directory</h1>
-                <p>Explore teacher-vetted notes for Cambridge Year 9 Business &amp; Commerce.</p>
+                <p>Explore teacher-vetted notes for Business &amp; Commerce.</p>
             </div>
             <div class="portal-header-aside">
-                <span class="inventory-count-pill"><?php echo count($notes); ?> modular <?php echo count($notes) === 1 ? 'note' : 'notes'; ?></span>
+                <span class="inventory-count-pill" aria-live="polite"><?php echo count($notes); ?> modular <?php echo count($notes) === 1 ? 'note' : 'notes'; ?></span>
             </div>
         </section>
 
@@ -58,19 +58,21 @@ require_once __DIR__ . '/../includes/header.php';
         <?php if (!empty($subjects)): ?>
             <nav class="subject-chip-row" aria-label="Quick subject filter">
                 <a href="view_notes.php<?php echo $keyword !== '' ? '?q=' . urlencode($keyword) : ''; ?>"
-                    class="subject-chip <?php echo $selected_subject_id === 0 ? 'is-active' : ''; ?>">All Tracks</a>
+                    class="subject-chip <?php echo $selected_subject_id === 0 ? 'is-active' : ''; ?>"
+                    <?php echo $selected_subject_id === 0 ? 'aria-current="true"' : ''; ?>>All Tracks</a>
                 <?php foreach ($subjects as $sub): ?>
                     <?php
                     $is_cur = ((int) $sub['subject_id'] === $selected_subject_id);
                     $qs = 'subject_id=' . (int) $sub['subject_id'] . ($keyword !== '' ? '&q=' . urlencode($keyword) : '');
                     ?>
                     <a href="view_notes.php?<?php echo e($qs); ?>"
-                        class="subject-chip <?php echo $is_cur ? 'is-active' : ''; ?>"><?php echo e($sub['subject_name']); ?></a>
+                        class="subject-chip <?php echo $is_cur ? 'is-active' : ''; ?>"
+                        <?php echo $is_cur ? 'aria-current="true"' : ''; ?>><?php echo e($sub['subject_name']); ?></a>
                 <?php endforeach; ?>
             </nav>
         <?php endif; ?>
 
-        <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar" aria-label="Filter revision notes">
+        <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar" role="search" aria-label="Filter revision notes">
             <div class="form-group mb-0">
                 <label for="filterKeyword" class="form-label">Search Keyword</label>
                 <div class="input-icon-wrap">
@@ -104,7 +106,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </form>
 
-        <div class="section-header-row" style="margin-bottom:0.9rem;">
+        <div class="section-header-row" style="margin-bottom:0.9rem;" aria-live="polite">
             <span class="text-muted font-semibold">
                 Showing: <strong><?php echo e($selected_subject_label); ?></strong>
                 <?php if ($keyword !== ''): ?> &middot; Keyword: &ldquo;<?php echo e($keyword); ?>&rdquo;<?php endif; ?>
@@ -112,13 +114,13 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <?php if (!empty($notes)): ?>
-            <section class="notes-grid" id="notesDirectoryGrid">
+            <section class="notes-grid" id="notesDirectoryGrid" aria-label="Revision notes list">
                 <?php foreach ($notes as $note): ?>
                     <?php
-                    $is_alt         = ((int) $note['subject_id'] % 2 === 0);
-                    $note_code      = fimi_format_code('NT', (int) $note['note_id']);
-                    $plain_text     = trim((string) $note['content']);
-                    $preview_text   = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
+                    $is_alt = ((int) $note['subject_id'] % 2 === 0);
+                    $note_code = fimi_format_code('NT', (int) $note['note_id']);
+                    $plain_text = trim((string) $note['content']);
+                    $preview_text = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
                     $formatted_date = date('d F Y', strtotime($note['date_posted']));
                     ?>
                     <article class="note-card">
@@ -145,6 +147,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="note-card-footer">
                             <button type="button"
                                 class="btn btn-tonal btn-pill open-note-reader-btn"
+                                aria-label="Read full modular note: <?php echo e($note['topic_title']); ?>"
                                 data-note-code="<?php echo e($note_code); ?>"
                                 data-subject-id="<?php echo (int) $note['subject_id']; ?>"
                                 data-subject-name="<?php echo e($note['subject_name']); ?>"

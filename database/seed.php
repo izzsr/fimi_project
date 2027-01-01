@@ -2,18 +2,19 @@
 
 /**
  * FiMi (FitMind) - Idempotent Database Seed Script
- * Generates PASSWORD_BCRYPT (cost 12) hashes and seeds Cambridge Year 9 subjects,
- * revision notes, 10 MCQ questions, sample quiz attempts, and an inquiry.
+ * Generates PASSWORD_BCRYPT (cost 12) hashes and seeds Admin/Teacher/Student accounts,
+ * Business & Commerce subjects, revision notes, 10 MCQ questions, sample quiz attempts,
+ * and a sample inquiry.
  */
 
 function fimi_run_seed(PDO $pdo): array
 {
     $summary = [
-        'users'     => 0,
-        'subjects'  => 0,
-        'notes'     => 0,
+        'users' => 0,
+        'subjects' => 0,
+        'notes' => 0,
         'questions' => 0,
-        'attempts'  => 0,
+        'attempts' => 0,
         'inquiries' => 0,
     ];
 
@@ -22,30 +23,35 @@ function fimi_run_seed(PDO $pdo): array
     try {
         $dev_password_hash = password_hash('Password123!', PASSWORD_BCRYPT, ['cost' => 12]);
         $seed_users = [
+            ['Student Account', 'student@internationalsch.edu', 'Student'],
+            ['Teacher Account', 'teacher@internationalsch.edu', 'Teacher'],
+            ['System Administrator', 'admin@internationalsch.edu', 'Admin'],
             ['Ranjenii Subramaniam', 'ranjenii@internationalsch.edu', 'Teacher'],
             ['Lingeshevaran A/L Vejanthern', 'lingesh@internationalsch.edu', 'Student'],
-            ['Aiman Hakim bin Roslan', 'aiman@internationalsch.edu', 'Student'],
-            ['Nurul Izzah binti Zulkifli', 'izzah@internationalsch.edu', 'Student'],
+            ['Izz Syaddad Razin', 'izz@internationalsch.edu', 'Admin'],
+            ['Ilman Danial bin Erhan', 'ilman@internationalsch.edu', 'Admin'],
+            ['Muhammad Fariz Zafran', 'fariz@internationalsch.edu', 'Teacher'],
+            ['Muhammad Mukhriz', 'mukhriz@internationalsch.edu', 'Student'],
         ];
 
-        $user_ids   = [];
+        $user_ids = [];
         $check_user = $pdo->prepare('SELECT user_id FROM user WHERE email = :email LIMIT 1');
-        $ins_user   = $pdo->prepare(
+        $ins_user = $pdo->prepare(
             'INSERT INTO user (full_name, email, password_hash, role, is_active)
              VALUES (:name, :email, :hash, :role, 1)'
         );
 
         foreach ($seed_users as [$name, $email, $role]) {
             $check_user->execute([':email' => $email]);
-            $existing = $check_user->fetch();
+            $existing = $check_user->fetch(PDO::FETCH_ASSOC);
             if ($existing) {
                 $user_ids[$email] = (int) $existing['user_id'];
             } else {
                 $ins_user->execute([
-                    ':name'  => $name,
+                    ':name' => $name,
                     ':email' => $email,
-                    ':hash'  => $dev_password_hash,
-                    ':role'  => $role,
+                    ':hash' => $dev_password_hash,
+                    ':role' => $role,
                 ]);
                 $user_ids[$email] = (int) $pdo->lastInsertId();
                 $summary['users']++;
@@ -55,40 +61,40 @@ function fimi_run_seed(PDO $pdo): array
         $seed_subjects = [
             [
                 'Cambridge Business Studies',
-                'Year 9',
+                'Lower Secondary',
                 'Covers enterprise, business factor inputs, market research methods, opportunity cost, and stakeholder decisions.',
             ],
             [
                 'Cambridge Commerce',
-                'Year 9',
+                'Lower Secondary',
                 'Covers production sectors, chain of distribution, retail and wholesale trade, and commercial support services.',
             ],
         ];
 
         $subject_ids = [];
-        $check_subj  = $pdo->prepare('SELECT subject_id FROM subject WHERE subject_name = :name LIMIT 1');
-        $ins_subj    = $pdo->prepare(
+        $check_subj = $pdo->prepare('SELECT subject_id FROM subject WHERE subject_name = :name LIMIT 1');
+        $ins_subj = $pdo->prepare(
             'INSERT INTO subject (subject_name, curriculum_level, description, is_active)
              VALUES (:name, :level, :desc, 1)'
         );
 
         foreach ($seed_subjects as [$s_name, $s_level, $s_desc]) {
             $check_subj->execute([':name' => $s_name]);
-            $existing = $check_subj->fetch();
+            $existing = $check_subj->fetch(PDO::FETCH_ASSOC);
             if ($existing) {
                 $subject_ids[$s_name] = (int) $existing['subject_id'];
             } else {
                 $ins_subj->execute([
-                    ':name'  => $s_name,
+                    ':name' => $s_name,
                     ':level' => $s_level,
-                    ':desc'  => $s_desc,
+                    ':desc' => $s_desc,
                 ]);
                 $subject_ids[$s_name] = (int) $pdo->lastInsertId();
                 $summary['subjects']++;
             }
         }
 
-        $teacher_id  = $user_ids['ranjenii@internationalsch.edu'];
+        $teacher_id = $user_ids['ranjenii@internationalsch.edu'];
         $business_id = $subject_ids['Cambridge Business Studies'];
         $commerce_id = $subject_ids['Cambridge Commerce'];
 
@@ -120,7 +126,7 @@ function fimi_run_seed(PDO $pdo): array
         ];
 
         $check_note = $pdo->prepare('SELECT note_id FROM revision_note WHERE topic_title = :title LIMIT 1');
-        $ins_note   = $pdo->prepare(
+        $ins_note = $pdo->prepare(
             'INSERT INTO revision_note (subject_id, user_id, topic_title, content, is_active)
              VALUES (:sid, :uid, :title, :content, 1)'
         );
@@ -129,9 +135,9 @@ function fimi_run_seed(PDO $pdo): array
             $check_note->execute([':title' => $title]);
             if (!$check_note->fetch()) {
                 $ins_note->execute([
-                    ':sid'     => $sid,
-                    ':uid'     => $uid,
-                    ':title'   => $title,
+                    ':sid' => $sid,
+                    ':uid' => $uid,
+                    ':title' => $title,
                     ':content' => $content,
                 ]);
                 $summary['notes']++;
@@ -242,9 +248,9 @@ function fimi_run_seed(PDO $pdo): array
         ];
 
         $check_q = $pdo->prepare('SELECT question_id FROM quiz_question WHERE question_text = :q LIMIT 1');
-        $ins_q   = $pdo->prepare(
+        $ins_q = $pdo->prepare(
             'INSERT INTO quiz_question
-                (subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, is_active)
+             (subject_id, question_text, option_a, option_b, option_c, option_d, correct_option, explanation, is_active)
              VALUES (:sid, :qt, :oa, :ob, :oc, :od, :co, :exp, 1)'
         );
 
@@ -253,12 +259,12 @@ function fimi_run_seed(PDO $pdo): array
             if (!$check_q->fetch()) {
                 $ins_q->execute([
                     ':sid' => $sid,
-                    ':qt'  => $qt,
-                    ':oa'  => $oa,
-                    ':ob'  => $ob,
-                    ':oc'  => $oc,
-                    ':od'  => $od,
-                    ':co'  => $co,
+                    ':qt' => $qt,
+                    ':oa' => $oa,
+                    ':ob' => $ob,
+                    ':oc' => $oc,
+                    ':od' => $od,
+                    ':co' => $co,
                     ':exp' => $exp,
                 ]);
                 $summary['questions']++;
@@ -268,15 +274,15 @@ function fimi_run_seed(PDO $pdo): array
         $attempt_count = (int) $pdo->query('SELECT COUNT(*) FROM quiz_attempt')->fetchColumn();
         if ($attempt_count === 0) {
             $lingesh_id = $user_ids['lingesh@internationalsch.edu'];
-            $aiman_id   = $user_ids['aiman@internationalsch.edu'];
-            $izzah_id   = $user_ids['izzah@internationalsch.edu'];
+            $student_id = $user_ids['student@internationalsch.edu'];
+            $mukhriz_id = $user_ids['mukhriz@internationalsch.edu'];
 
             $seed_attempts = [
                 [$lingesh_id, $business_id, 5, 5, 100.00, '2026-10-24 10:15:00'],
-                [$lingesh_id, $commerce_id, 5, 4, 80.00,  '2026-10-22 14:30:00'],
-                [$lingesh_id, $business_id, 5, 4, 80.00,  '2026-10-18 09:05:00'],
-                [$aiman_id,   $commerce_id, 5, 2, 40.00,  '2026-10-21 16:40:00'],
-                [$izzah_id,   $business_id, 5, 2, 40.00,  '2026-10-20 11:20:00'],
+                [$lingesh_id, $commerce_id, 5, 4, 80.00, '2026-10-22 14:30:00'],
+                [$lingesh_id, $business_id, 5, 4, 80.00, '2026-10-18 09:05:00'],
+                [$student_id, $commerce_id, 5, 2, 40.00, '2026-10-21 16:40:00'],
+                [$mukhriz_id, $business_id, 5, 2, 40.00, '2026-10-20 11:20:00'],
             ];
 
             $ins_att = $pdo->prepare(
@@ -288,10 +294,10 @@ function fimi_run_seed(PDO $pdo): array
                 $ins_att->execute([
                     ':uid' => $uid,
                     ':sid' => $sid,
-                    ':tq'  => $tq,
-                    ':cc'  => $cc,
+                    ':tq' => $tq,
+                    ':cc' => $cc,
                     ':pct' => $pct,
-                    ':dt'  => $dt,
+                    ':dt' => $dt,
                 ]);
                 $summary['attempts']++;
             }
@@ -304,9 +310,9 @@ function fimi_run_seed(PDO $pdo): array
                  VALUES (NULL, :name, :email, :msg)'
             );
             $ins_inq->execute([
-                ':name'  => 'Parent Inquiry',
+                ':name' => 'Parent Inquiry',
                 ':email' => 'parent@internationalsch.edu',
-                ':msg'   => 'Can Year 9 students download their revision progress PDF for parent-teacher conferences?',
+                ':msg' => 'Can students download their revision progress PDF for parent-teacher conferences?',
             ]);
             $summary['inquiries']++;
         }
@@ -333,9 +339,13 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         $result = fimi_run_seed($pdo);
         echo "FiMi seed completed:\n";
         foreach ($result as $table => $inserted) {
-            echo "  - {$table}: {$inserted} new row(s) inserted\n";
+            echo " - {$table}: {$inserted} new row(s) inserted\n";
         }
-        echo "Default dev password for seeded accounts: Password123!\n";
+        echo "Seeded 9 accounts (3 Admin, 3 Teacher, 3 Student):\n";
+        echo " - Admin:   admin@internationalsch.edu, izz@internationalsch.edu, ilman@internationalsch.edu\n";
+        echo " - Teacher: teacher@internationalsch.edu, ranjenii@internationalsch.edu, fariz@internationalsch.edu\n";
+        echo " - Student: student@internationalsch.edu, lingesh@internationalsch.edu, mukhriz@internationalsch.edu\n";
+        echo "Default dev password for all seeded accounts: Password123!\n";
     } catch (Throwable $e) {
         fwrite(STDERR, 'Seed failed: ' . $e->getMessage() . "\n");
         exit(1);

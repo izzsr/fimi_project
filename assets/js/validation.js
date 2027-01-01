@@ -1,6 +1,7 @@
 /**
  * FiMi (FitMind) — Client-Side Validation & Material 3 Expressive Interactions
  * Fully Compatible with jQuery 4.0.0+ (Zero External CDN Dependencies)
+ * Supports variable 2–4 MCQ options, Student/Teacher/Admin portals, and WCAG 2.1 AA
  */
 (function ($) {
     "use strict";
@@ -13,10 +14,20 @@
         amber: "Terracotta Warm"
     };
     var snackbarTimer = null;
+    var lastModalTrigger = null;
 
     // Native replacement for jQuery.trim() (removed in jQuery 4.0.0)
     function trimStr(val) {
         return String(val == null ? "" : val).trim();
+    }
+
+    // Helper to pick the first matching field element (supports legacy & revised IDs)
+    function pickField() {
+        for (var i = 0; i < arguments.length; i++) {
+            var $el = $(arguments[i]);
+            if ($el.length) return $el.first();
+        }
+        return $();
     }
 
     function showSnackbar(message) {
@@ -72,22 +83,51 @@
     }
 
     function flagField($field) {
-        $field.addClass("is-invalid").attr("aria-invalid", "true");
+        if ($field && $field.length) {
+            $field.addClass("is-invalid").attr("aria-invalid", "true");
+        }
     }
 
     function showAlert($box, $textEl, msg) {
-        if ($textEl && $textEl.length) $textEl.text(msg);
-        $box.removeClass("is-hidden").show();
+        if ($box && $box.length) {
+            if ($textEl && $textEl.length) {
+                $textEl.text(msg);
+            } else {
+                $box.text(msg);
+            }
+            $box.removeClass("is-hidden").show();
+            return true;
+        }
+        return false;
+    }
+
+    function showFormError($form, $box, $textEl, msg) {
+        if (showAlert($box, $textEl, msg)) return;
+        var $inline = $form.find(".js-inline-form-error");
+        if (!$inline.length) {
+            $inline = $('<div class="alert alert-danger js-inline-form-error" role="alert" aria-live="assertive"></div>');
+            $form.prepend($inline);
+        }
+        $inline.text(msg).removeClass("is-hidden").show();
+        showSnackbar(msg);
+    }
+
+    function clearFormError($form, $box) {
+        hideAlert($box);
+        $form.find(".js-inline-form-error").addClass("is-hidden").text("");
     }
 
     function hideAlert($box) {
-        $box.addClass("is-hidden").hide();
+        if ($box && $box.length) $box.addClass("is-hidden").hide();
     }
 
     function prefersReducedMotion() {
         return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     }
 
+    /* ----------------------------------------------------------------------
+       Wavy Progress Animation (Quiz Arena)
+       ---------------------------------------------------------------------- */
     var wavePhase = 0;
     var waveRaf = null;
     var lastPct = 0;
@@ -148,10 +188,15 @@
         return $chip;
     }
 
+    function getQuizCards() {
+        return $(".question-card, .quiz-question-card, .quiz-card");
+    }
+
     function updateQuizProgressBar() {
-        var $cards = $(".question-card, .quiz-question-card");
+        var $cards = getQuizCards();
         var total = $cards.length;
         if (!total) return;
+
         var answered = 0;
         $cards.each(function () {
             var $card = $(this);
@@ -165,21 +210,99 @@
                 $chip.removeClass("is-missing");
             }
         });
+
         var pct = Math.round((answered / total) * 100);
         lastPct = pct;
-        $("#quizProgressBar").css("width", pct + "%");
+
+        // Supports both original wavy progress bar and linear progress bar markup
+        var $bar = $("#quizProgressBar");
+        if ($bar.attr("role") === "progressbar") {
+            $bar.attr("aria-valuenow", pct);
+        } else {
+            $bar.css("width", pct + "%");
+        }
+        $("#quizProgressFill").css("width", pct + "%");
+        $("#quizAnsweredCount").text(answered);
         $("#quizProgressText").text(answered + " / " + total + " answered");
-        $("#quizProgressPct").text(pct + "%");
+        $("#quizProgressPct, #quizProgressPercent").text(pct + "%");
+
         buildWavyPath(pct, wavePhase);
         if (!prefersReducedMotion() && pct > 0 && pct < 100 && !waveRaf) {
             waveRaf = window.requestAnimationFrame(animateWaveLoop);
         }
     }
 
-    function openM3eModal(modalId) {
+    /* ----------------------------------------------------------------------
+       Variable 2–4 MCQ Option Authoring Helper
+       ---------------------------------------------------------------------- */
+    function getOptionField(letter) {
+        return pickField("#option" + letter, "#option_" + letter.toLowerCase());
+    }
+
+    function getCorrectRadio(letter) {
+        return pickField(
+            "#correctOpt" + letter,
+            '#questionForm input[name="correct_option"][value="' + letter + '"]'
+        );
+    }
+
+    function syncAuthorOptionStates() {
+        var $form = $("#questionForm");
+        if (!$form.length) return;
+
+        var $optC = getOptionField("C");
+        var $optD = getOptionField("D");
+        var optCVal = trimStr($optC.val());
+        var optDVal = trimStr($optD.val());
+        var $hint = $("#optionLiveHint");
+        var resetNote = "";
+
+        ["A", "B", "C", "D"].forEach(function (letter) {
+            var $input = getOptionField(letter);
+            var $radio = getCorrectRadio(letter);
+            var $row = $radio.closest(".author-option-row");
+            if (!$row.length) {
+                $row = $('.author-option-row[data-option-letter="' + letter + '"]');
+            }
+
+            var isOptional = (letter === "C" || letter === "D");
+            var isBlank = isOptional && trimStr($input.val()) === "";
+
+            $radio.prop("disabled", isBlank).attr("aria-disabled", isBlank ? "true" : "false");
+            $row.toggleClass("is-option-disabled", isBlank);
+
+            if (isBlank && $radio.is(":checked")) {
+                $radio.prop("checked", false);
+                $row.removeClass("is-correct-key");
+                resetNote = "Option " + letter + " was cleared, so its correct-answer key was unselected.";
+            } else {
+                $row.toggleClass("is-correct-key", $radio.is(":checked"));
+            }
+        });
+
+        if ($hint.length) {
+            var statusMsg = "";
+            if (optCVal === "" && optDVal !== "") {
+                statusMsg = "Warning: Option C is blank while Option D is filled. Fill options sequentially (A, B, then C, then D).";
+            } else if (optCVal === "" && optDVal === "") {
+                statusMsg = "2-option question (Options A and B).";
+            } else if (optDVal === "") {
+                statusMsg = "3-option question (Options A, B, and C).";
+            } else {
+                statusMsg = "4-option question (Options A, B, C, and D).";
+            }
+            $hint.text(resetNote ? (resetNote + " " + statusMsg) : statusMsg);
+        }
+    }
+
+    /* ----------------------------------------------------------------------
+       Universal Modal Controls (supports native <dialog> AND div .modal-backdrop)
+       ---------------------------------------------------------------------- */
+    function openM3eModal(modalId, triggerEl) {
         var el = document.getElementById(modalId);
         if (!el) return;
 
+        lastModalTrigger = triggerEl || document.activeElement;
         var $el = $(el);
         clearFieldErrors($el.find("form"));
         $el.find(".alert-danger").each(function () {
@@ -188,15 +311,21 @@
             }
         });
 
-        if (typeof el.showModal === "function") {
-            if (!el.open) {
-                el.showModal();
+        if (el.tagName === "DIALOG") {
+            if (typeof el.showModal === "function") {
+                if (!el.open) el.showModal();
+            } else {
+                el.setAttribute("open", "open");
             }
         } else {
-            el.setAttribute("open", "open");
+            $el.removeClass("is-hidden").attr("aria-hidden", "false");
         }
 
-        var $focusEl = $el.find("[data-autofocus], input:not([type='hidden']), textarea, select").first();
+        if (modalId === "questionAuthoringModal" || modalId === "questionModal") {
+            syncAuthorOptionStates();
+        }
+
+        var $focusEl = $el.find("[data-autofocus], input:not([type='hidden']):not(:disabled), textarea, select").first();
         if ($focusEl.length) {
             setTimeout(function () { $focusEl.trigger("focus"); }, 40);
         }
@@ -205,16 +334,27 @@
     function closeM3eModal(modalId) {
         var el = document.getElementById(modalId);
         if (!el) return;
-        if (typeof el.close === "function") {
-            if (el.open) el.close();
+
+        if (el.tagName === "DIALOG") {
+            if (typeof el.close === "function") {
+                if (el.open) el.close();
+            } else {
+                el.removeAttribute("open");
+            }
         } else {
-            el.removeAttribute("open");
+            $(el).addClass("is-hidden").attr("aria-hidden", "true");
+        }
+
+        if (lastModalTrigger && typeof lastModalTrigger.focus === "function") {
+            lastModalTrigger.focus();
+            lastModalTrigger = null;
         }
     }
 
     $(function () {
         setTheme(document.documentElement.getAttribute("data-theme") || "light", true);
         setAccent(document.documentElement.getAttribute("data-accent") || "blue", true);
+
         $(".m3e-ring-fill[data-target-offset]").each(function () {
             var $el = $(this);
             setTimeout(function () {
@@ -223,17 +363,24 @@
         });
         window.addEventListener("pageshow", hideLoader);
 
-        // Generic M3E form modal triggers & auto-open (edit mode / new=1 / server error)
+        // Modal open/close triggers
         $(document).on("click", "[data-modal-open]", function (e) {
             e.preventDefault();
             var targetId = String($(this).data("modal-open") || "");
-            if (targetId) openM3eModal(targetId);
+            if (targetId) openM3eModal(targetId, this);
         });
 
         $(document).on("click", "[data-modal-close]", function (e) {
             e.preventDefault();
             var targetId = String($(this).data("modal-close") || "");
             if (targetId) closeM3eModal(targetId);
+        });
+
+        // Click on div .modal-backdrop scrim closes modal
+        $(document).on("click", ".modal-backdrop", function (e) {
+            if (e.target === this && this.id) {
+                closeM3eModal(this.id);
+            }
         });
 
         $("dialog.m3e-dialog--form").each(function () {
@@ -245,7 +392,6 @@
                     window.location.href = cancelUrl;
                 });
             }
-            // Allow dismissing read-only modals (like Note Reader) by clicking the scrim backdrop
             if (dlg.getAttribute("data-backdrop-close") === "true") {
                 dlg.addEventListener("click", function (e) {
                     if (e.target === dlg) {
@@ -262,7 +408,7 @@
             }
         });
 
-        // Student Note Reader Popup Modal (replaces broken inline slideDown)
+        // Student Note Reader Popup Modal
         $(document).on("click", ".open-note-reader-btn", function () {
             var $btn = $(this);
             var $card = $btn.closest(".note-card");
@@ -293,7 +439,7 @@
             var bodyWrap = document.querySelector("#noteReaderModal .m3e-dialog-body");
             if (bodyWrap) bodyWrap.scrollTop = 0;
 
-            openM3eModal("noteReaderModal");
+            openM3eModal("noteReaderModal", this);
         });
 
         var $header = $(".site-header");
@@ -321,6 +467,7 @@
             setAccent($(this).data("accent-choice"), false);
             $pPop.addClass("is-hidden");
             $pBtn.attr("aria-expanded", "false");
+            $pBtn.trigger("focus");
         });
 
         $(".m3e-split-trail").on("click", function (e) {
@@ -355,7 +502,20 @@
         }
         $(document).on("click", closeMenus);
         $pPop.add(".m3e-split-menu, #fimiFabWrap").on("click", function (e) { e.stopPropagation(); });
-        $(document).on("keydown", function (e) { if (e.key === "Escape") closeMenus(); });
+
+        $(document).on("keydown", function (e) {
+            if (e.key === "Escape") {
+                closeMenus();
+                $(".modal-backdrop:not(.is-hidden)").each(function () {
+                    if (this.id) closeM3eModal(this.id);
+                });
+                var $dlgWrap = $("#fimiConfirmBackdrop");
+                if ($dlgWrap.length && !$dlgWrap.hasClass("is-hidden")) {
+                    pendingArchiveForm = null;
+                    $dlgWrap.addClass("is-hidden").attr("aria-hidden", "true");
+                }
+            }
+        });
 
         $(document).on("click", "a[data-loader-label], button[data-loader-label]", function () {
             var label = $(this).data("loader-label");
@@ -409,32 +569,41 @@
             $(this).removeClass("is-invalid").removeAttr("aria-invalid");
         });
 
+        /* ------------------------------------------------------------------
+           Inquiry Form Validation (#sender_name/#inqName compatible)
+           ------------------------------------------------------------------ */
         $("#inquiryForm").on("submit", function (e) {
             var $form = $(this);
             var $err = $("#inquiryErrorBox");
             var $txt = $("#inquiryErrorText");
+            var $name = pickField("#sender_name", "#inqName");
+            var $email = pickField("#sender_email", "#inqEmail");
+            var $msg = pickField("#message", "#inqMessage");
+
             clearFieldErrors($form);
-            hideAlert($err);
-            var name = trimStr($("#sender_name").val());
-            var email = trimStr($("#sender_email").val());
-            var msg = trimStr($("#message").val());
+            clearFormError($form, $err);
+
+            var name = trimStr($name.val());
+            var email = trimStr($email.val());
+            var msg = trimStr($msg.val());
+
             if (!name || !email || !msg) {
-                if (!name) flagField($("#sender_name"));
-                if (!email) flagField($("#sender_email"));
-                if (!msg) flagField($("#message"));
-                showAlert($err, $txt, "Please fill in your name, email address, and message before submitting.");
+                if (!name) flagField($name);
+                if (!email) flagField($email);
+                if (!msg) flagField($msg);
+                showFormError($form, $err, $txt, "Please fill in your name, email address, and message before submitting.");
                 e.preventDefault();
                 return false;
             }
             if (!isValidEmail(email)) {
-                flagField($("#sender_email"));
-                showAlert($err, $txt, "Please enter a valid email address.");
+                flagField($email);
+                showFormError($form, $err, $txt, "Please enter a valid email address.");
                 e.preventDefault();
                 return false;
             }
-            if (msg.length < 5) {
-                flagField($("#message"));
-                showAlert($err, $txt, "Please enter an inquiry message (at least 5 characters).");
+            if (msg.length < 10) {
+                flagField($msg);
+                showFormError($form, $err, $txt, "Please enter an inquiry message of at least 10 characters.");
                 e.preventDefault();
                 return false;
             }
@@ -442,24 +611,32 @@
             return true;
         });
 
+        /* ------------------------------------------------------------------
+           Login Form Validation (#login_email/#email compatible)
+           ------------------------------------------------------------------ */
         $("#loginForm").on("submit", function (e) {
             var $form = $(this);
             var $err = $("#loginErrorBox");
             var $txt = $("#loginErrorText");
+            var $email = pickField("#login_email", "#email");
+            var $pw = pickField("#login_password", "#password");
+
             clearFieldErrors($form);
-            hideAlert($err);
-            var email = trimStr($("#login_email").val());
-            var pw = String($("#login_password").val() || "");
+            clearFormError($form, $err);
+
+            var email = trimStr($email.val());
+            var pw = String($pw.val() || "");
+
             if (!email || !pw) {
-                if (!email) flagField($("#login_email"));
-                if (!pw) flagField($("#login_password"));
-                showAlert($err, $txt, "Please enter both your email address and password.");
+                if (!email) flagField($email);
+                if (!pw) flagField($pw);
+                showFormError($form, $err, $txt, "Please enter both your email address and password.");
                 e.preventDefault();
                 return false;
             }
             if (!isValidEmail(email)) {
-                flagField($("#login_email"));
-                showAlert($err, $txt, "Please enter a valid email address format.");
+                flagField($email);
+                showFormError($form, $err, $txt, "Please enter a valid email address format.");
                 e.preventDefault();
                 return false;
             }
@@ -467,46 +644,62 @@
             return true;
         });
 
+        /* ------------------------------------------------------------------
+           Registration Form Validation
+           ------------------------------------------------------------------ */
         $("#registerForm").on("submit", function (e) {
             var $form = $(this);
             var $err = $("#registerErrorBox");
             var $txt = $("#registerErrorText");
+            var $name = $("#full_name");
+            var $email = $("#email");
+            var $pw = $("#password");
+            var $cpw = $("#confirm_password");
+
             clearFieldErrors($form);
-            hideAlert($err);
-            var name = trimStr($("#full_name").val());
-            var email = trimStr($("#email").val());
-            var pw = String($("#password").val() || "");
-            var cpw = String($("#confirm_password").val() || "");
+            clearFormError($form, $err);
+
+            var name = trimStr($name.val());
+            var email = trimStr($email.val());
+            var pw = String($pw.val() || "");
+            var cpw = String($cpw.val() || "");
+
             if (!name || !email || !pw || !cpw) {
-                if (!name) flagField($("#full_name"));
-                if (!email) flagField($("#email"));
-                if (!pw) flagField($("#password"));
-                if (!cpw) flagField($("#confirm_password"));
-                showAlert($err, $txt, "All fields are required to create a student account.");
+                if (!name) flagField($name);
+                if (!email) flagField($email);
+                if (!pw) flagField($pw);
+                if (!cpw) flagField($cpw);
+                showFormError($form, $err, $txt, "All fields are required to create a student account.");
                 e.preventDefault();
                 return false;
             }
             if (name.length < 2) {
-                flagField($("#full_name"));
-                showAlert($err, $txt, "Please enter your full name (2 to 100 characters).");
+                flagField($name);
+                showFormError($form, $err, $txt, "Please enter your full name (2 to 100 characters).");
                 e.preventDefault();
                 return false;
             }
             if (!isValidEmail(email)) {
-                flagField($("#email"));
-                showAlert($err, $txt, "Please enter a valid email address format.");
+                flagField($email);
+                showFormError($form, $err, $txt, "Please enter a valid email address format.");
                 e.preventDefault();
                 return false;
             }
             if (pw.length < 8) {
-                flagField($("#password"));
-                showAlert($err, $txt, "Password must be at least 8 characters long.");
+                flagField($pw);
+                showFormError($form, $err, $txt, "Password must be at least 8 characters long.");
+                e.preventDefault();
+                return false;
+            }
+            if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw)) {
+                flagField($pw);
+                showFormError($form, $err, $txt, "Password must include uppercase, lowercase letters, and at least one number.");
                 e.preventDefault();
                 return false;
             }
             if (pw !== cpw) {
-                flagField($("#confirm_password"));
-                showAlert($err, $txt, "Password and Confirm Password do not match.");
+                flagField($cpw);
+                showFormError($form, $err, $txt, "Password and Confirm Password do not match.");
                 e.preventDefault();
                 return false;
             }
@@ -514,50 +707,66 @@
             return true;
         });
 
+        /* ------------------------------------------------------------------
+           Student Quiz Arena (Dynamic 2, 3, or 4 Options per Question)
+           ------------------------------------------------------------------ */
         if ($("#quizForm").length) {
             updateQuizProgressBar();
+
             $(document).on("change", '#quizForm input[type="radio"]', function () {
-                var $card = $(this).closest(".question-card, .quiz-question-card");
+                var $card = $(this).closest(".question-card, .quiz-question-card, .quiz-card");
                 $card.find(".option-tile, .quiz-option").removeClass("is-selected");
                 $(this).closest(".option-tile, .quiz-option").addClass("is-selected");
                 updateQuizProgressBar();
-                if ($("#quizForm .is-unanswered-error").length === 0) hideAlert($("#quizValidationAlert"));
+                if ($("#quizForm .is-unanswered-error").length === 0) {
+                    clearFormError($("#quizForm"), $("#quizValidationAlert"));
+                }
             });
+
             $(document).on("click", ".quiz-jump-chip", function () {
                 var key = String($(this).data("jump-target") || "");
                 var target = document.getElementById(key) ||
                     document.querySelector('[data-question-number="' + key + '"], [data-qnum="' + key + '"]');
-                if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+                if (target) {
+                    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+                }
             });
+
             $("#clearQuizBtn").on("click", function () {
                 $('#quizForm input[type="radio"]').prop("checked", false);
                 $("#quizForm .option-tile, #quizForm .quiz-option").removeClass("is-selected");
-                $("#quizForm .question-card, #quizForm .quiz-question-card").removeClass("is-answered is-unanswered-error");
+                getQuizCards().removeClass("is-answered is-unanswered-error");
                 $(".quiz-jump-chip").removeClass("is-answered is-missing");
-                hideAlert($("#quizValidationAlert"));
+                clearFormError($("#quizForm"), $("#quizValidationAlert"));
                 updateQuizProgressBar();
                 showSnackbar("Selections cleared");
             });
+
             $("#quizForm").on("submit", function (e) {
+                var $form = $(this);
                 var missing = [];
-                $(".question-card, .quiz-question-card").each(function () {
+                getQuizCards().each(function (idx) {
                     var $card = $(this);
                     var $chip = getQuizCardChip($card);
                     if ($card.find('input[type="radio"]:checked').length === 0) {
                         $card.addClass("is-unanswered-error");
                         $chip.addClass("is-missing");
-                        missing.push({ num: $card.data("qnum") || $card.data("question-number"), el: this });
+                        missing.push({
+                            num: $card.data("qnum") || $card.data("question-number") || (idx + 1),
+                            el: this
+                        });
                     }
                 });
                 if (missing.length > 0) {
                     e.preventDefault();
-                    showAlert(
+                    showFormError(
+                        $form,
                         $("#quizValidationAlert"),
                         $("#quizValidationText"),
                         "Please answer every question before submitting. Unanswered: Question " +
                             missing.map(function (m) { return "#" + m.num; }).join(", ") + "."
                     );
-                    missing[0].el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    missing[0].el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
                     return false;
                 }
                 showLoader("Grading your assessment…");
@@ -565,20 +774,41 @@
             });
         }
 
+        /* ------------------------------------------------------------------
+           Teacher Revision Note Form Validation
+           ------------------------------------------------------------------ */
         $("#noteForm").on("submit", function (e) {
             var $form = $(this);
             var $err = $("#noteErrorBox");
             var $txt = $("#noteErrorText");
+            var $sid = pickField("#note_subject", "#noteSubject");
+            var $title = pickField("#topic_title", "#noteTitle");
+            var $content = pickField("#note_content", "#noteContent");
+
             clearFieldErrors($form);
-            hideAlert($err);
-            var sid = $("#note_subject").val();
-            var title = trimStr($("#topic_title").val());
-            var content = trimStr($("#note_content").val());
+            clearFormError($form, $err);
+
+            var sid = $sid.val();
+            var title = trimStr($title.val());
+            var content = trimStr($content.val());
+
             if (!sid || !title || !content) {
-                if (!sid) flagField($("#note_subject"));
-                if (!title) flagField($("#topic_title"));
-                if (!content) flagField($("#note_content"));
-                showAlert($err, $txt, "Please select a subject and enter both a Topic Title and Revision Content.");
+                if (!sid) flagField($sid);
+                if (!title) flagField($title);
+                if (!content) flagField($content);
+                showFormError($form, $err, $txt, "Please select a subject and enter both a Topic Title and Revision Content.");
+                e.preventDefault();
+                return false;
+            }
+            if (title.length < 3 || title.length > 200) {
+                flagField($title);
+                showFormError($form, $err, $txt, "Topic title must be between 3 and 200 characters.");
+                e.preventDefault();
+                return false;
+            }
+            if (content.length < 10) {
+                flagField($content);
+                showFormError($form, $err, $txt, "Revision content must be at least 10 characters long.");
                 e.preventDefault();
                 return false;
             }
@@ -586,41 +816,122 @@
             return true;
         });
 
-        $(document).on("change", '#questionForm input[name="correct_option"]', function () {
-            $("#questionForm .author-option-row").removeClass("is-correct-key");
-            $(this).closest(".author-option-row").addClass("is-correct-key");
-        });
+        /* ------------------------------------------------------------------
+           Teacher MCQ Authoring Form (Supports 2, 3, or 4 Answer Options)
+           ------------------------------------------------------------------ */
+        if ($("#questionForm").length) {
+            syncAuthorOptionStates();
 
-        $("#questionForm").on("submit", function (e) {
-            var $form = $(this);
-            var $err = $("#questionErrorBox");
-            var $txt = $("#questionErrorText");
-            clearFieldErrors($form);
-            hideAlert($err);
-            var prompt = trimStr($("#question_text").val());
-            var exp = trimStr($("#explanation").val());
-            var opts = [$("#option_a"), $("#option_b"), $("#option_c"), $("#option_d")];
-            var missing = false;
-            if (!$("#q_subject").val()) { flagField($("#q_subject")); missing = true; }
-            if (!prompt) { flagField($("#question_text")); missing = true; }
-            opts.forEach(function ($o) { if (!trimStr($o.val())) { flagField($o); missing = true; } });
-            if (!exp) { flagField($("#explanation")); missing = true; }
-            if (missing) {
-                showAlert($err, $txt, "Please complete the question text, all four options (A–D), and the explanatory rationale.");
-                e.preventDefault();
-                return false;
-            }
-            if (!$('#questionForm input[name="correct_option"]:checked').length) {
-                showAlert($err, $txt, "Please select which option (A, B, C, or D) is the correct answer key.");
-                e.preventDefault();
-                return false;
-            }
-            showLoader("Saving question…");
-            return true;
-        });
+            $(document).on("input", "#questionForm .author-option-input, #questionForm .author-opt-input", function () {
+                syncAuthorOptionStates();
+            });
 
+            $(document).on("change", '#questionForm input[name="correct_option"]', function () {
+                $("#questionForm .author-option-row").removeClass("is-correct-key");
+                $(this).closest(".author-option-row").addClass("is-correct-key");
+            });
+
+            $("#questionForm").on("submit", function (e) {
+                var $form = $(this);
+                var $err = $("#questionErrorBox");
+                var $txt = $("#questionErrorText");
+                var $subj = pickField("#q_subject", "#qSubject");
+                var $prompt = pickField("#question_text", "#qText");
+                var $exp = pickField("#explanation", "#qExplanation");
+
+                var fields = {
+                    A: getOptionField("A"),
+                    B: getOptionField("B"),
+                    C: getOptionField("C"),
+                    D: getOptionField("D")
+                };
+                var vals = {
+                    A: trimStr(fields.A.val()),
+                    B: trimStr(fields.B.val()),
+                    C: trimStr(fields.C.val()),
+                    D: trimStr(fields.D.val())
+                };
+
+                clearFieldErrors($form);
+                clearFormError($form, $err);
+
+                var subjVal = $subj.val();
+                var promptVal = trimStr($prompt.val());
+                var expVal = trimStr($exp.val());
+                var selectedKey = String($('input[name="correct_option"]:checked', $form).val() || "").toUpperCase();
+
+                if (!subjVal) {
+                    flagField($subj);
+                    showFormError($form, $err, $txt, "Please select a subject track.");
+                    e.preventDefault();
+                    return false;
+                }
+                if (promptVal.length < 5) {
+                    flagField($prompt);
+                    showFormError($form, $err, $txt, "Question prompt must be at least 5 characters long.");
+                    e.preventDefault();
+                    return false;
+                }
+                if (vals.A === "" || vals.B === "") {
+                    if (vals.A === "") flagField(fields.A);
+                    if (vals.B === "") flagField(fields.B);
+                    showFormError($form, $err, $txt, "Options A and B are required. Every MCQ must have at least 2 answer options.");
+                    e.preventDefault();
+                    return false;
+                }
+                if (vals.C === "" && vals.D !== "") {
+                    flagField(fields.C);
+                    showFormError($form, $err, $txt, "Option C cannot be left blank when Option D is filled. Please fill options sequentially (A, B, then C, then D).");
+                    e.preventDefault();
+                    return false;
+                }
+
+                var letters = ["A", "B", "C", "D"];
+                var seen = [];
+                for (var i = 0; i < letters.length; i++) {
+                    var k = letters[i];
+                    if (vals[k].length > 255) {
+                        flagField(fields[k]);
+                        showFormError($form, $err, $txt, "Option " + k + " must be 255 characters or fewer.");
+                        e.preventDefault();
+                        return false;
+                    }
+                    if (vals[k] !== "") {
+                        var norm = vals[k].toLowerCase();
+                        if (seen.indexOf(norm) !== -1) {
+                            flagField(fields[k]);
+                            showFormError($form, $err, $txt, "Duplicate answer options are not allowed. Give each option distinct text.");
+                            e.preventDefault();
+                            return false;
+                        }
+                        seen.push(norm);
+                    }
+                }
+
+                if (!selectedKey || !vals[selectedKey]) {
+                    showFormError($form, $err, $txt, "Please select a correct answer key pointing to a non-blank option.");
+                    e.preventDefault();
+                    return false;
+                }
+                if (expVal.length < 5) {
+                    flagField($exp);
+                    showFormError($form, $err, $txt, "Please provide an explanation of at least 5 characters for student feedback.");
+                    e.preventDefault();
+                    return false;
+                }
+
+                showLoader("Saving question…");
+                return true;
+            });
+        }
+
+        /* ------------------------------------------------------------------
+           Archive Confirmation Dialog (native <dialog> AND div backdrop)
+           ------------------------------------------------------------------ */
         var pendingArchiveForm = null;
         var dialogEl = document.getElementById("fimiConfirmDialog");
+        var backdropEl = document.getElementById("fimiConfirmBackdrop");
+
         $(document).on("submit", ".confirm-archive-form", function (e) {
             var form = this;
             if (form.dataset.m3eConfirmed === "1") {
@@ -629,11 +940,20 @@
             }
             var msg = $(form).data("confirm-msg") ||
                 ("Archive \"" + ($(form).data("item-label") || "this record") + "\"? It will be hidden from active students.");
-            if (dialogEl && typeof dialogEl.showModal === "function") {
+
+            if (dialogEl && dialogEl.tagName === "DIALOG" && typeof dialogEl.showModal === "function") {
                 e.preventDefault();
                 pendingArchiveForm = form;
                 $("#fimiConfirmMessage").text(msg);
                 dialogEl.showModal();
+                return false;
+            }
+            if (backdropEl) {
+                e.preventDefault();
+                pendingArchiveForm = form;
+                $("#fimiConfirmMessage").text(msg);
+                $(backdropEl).removeClass("is-hidden").attr("aria-hidden", "false");
+                $("#fimiConfirmCancel").trigger("focus");
                 return false;
             }
             if (!window.confirm(msg)) {
@@ -645,7 +965,8 @@
 
         $("#fimiConfirmCancel").on("click", function () {
             pendingArchiveForm = null;
-            if (dialogEl && dialogEl.open) dialogEl.close();
+            if (dialogEl && dialogEl.tagName === "DIALOG" && dialogEl.open) dialogEl.close();
+            if (backdropEl) $(backdropEl).addClass("is-hidden").attr("aria-hidden", "true");
         });
 
         $("#fimiConfirmAccept").on("click", function () {
@@ -653,7 +974,8 @@
             var form = pendingArchiveForm;
             pendingArchiveForm = null;
             form.dataset.m3eConfirmed = "1";
-            if (dialogEl && dialogEl.open) dialogEl.close();
+            if (dialogEl && dialogEl.tagName === "DIALOG" && dialogEl.open) dialogEl.close();
+            if (backdropEl) $(backdropEl).addClass("is-hidden").attr("aria-hidden", "true");
             form.submit();
         });
     });
