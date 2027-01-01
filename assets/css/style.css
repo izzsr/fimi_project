@@ -2381,3 +2381,143 @@ fieldset.question-card .option-grid {
     padding-top: 1rem;
     border-top: 1px solid var(--md-sys-color-surface-container-high);
 }
+
+/* ==========================================================================
+   Teacher Workstation Enhancements (Subject Health, Previews, Restore, Logs)
+   ========================================================================== */
+.subject-health-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+}
+
+.subject-health-card {
+    background-color: var(--md-sys-color-surface-container-low);
+    border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+    border-radius: var(--md-sys-shape-corner-2xl);
+    padding: 1.2rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.subject-health-card h3 {
+    font-size: 1.08rem;
+    margin: 0.1rem 0 0.25rem;
+}
+
+.subject-health-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1rem;
+    font-size: 0.84rem;
+    color: var(--md-sys-color-on-surface-variant);
+    font-variant-numeric: tabular-nums;
+}
+
+.subject-health-stats strong {
+    color: var(--md-sys-color-on-surface);
+}
+
+.subject-health-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--md-sys-color-surface-container-high);
+}
+
+.inquiry-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--md-sys-color-surface-container-high);
+}
+
+.inquiry-email {
+    word-break: break-word;
+}
+
+.table-action-btn--view {
+    background-color: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+}
+
+.table-action-btn--view:hover {
+    background-color: var(--md-sys-color-secondary);
+    color: var(--md-sys-color-on-secondary);
+}
+
+.table-action-btn--restore {
+    background-color: var(--md-sys-color-success-container);
+    color: var(--md-sys-color-on-success-container);
+}
+
+.table-action-btn--restore:hover {
+    background-color: var(--md-sys-color-success);
+    color: var(--md-sys-color-on-success);
+}
+
+.preview-option-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.75rem 0 1.15rem;
+}
+
+.preview-option-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.72rem 0.95rem;
+    border-radius: var(--md-sys-shape-corner-lg);
+    background-color: var(--md-sys-color-surface-container-low);
+    border: 1.5px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-on-surface);
+    font-size: 0.92rem;
+}
+
+.preview-option-item--correct {
+    background-color: var(--md-sys-color-success-container);
+    color: var(--md-sys-color-on-success-container);
+    border-color: var(--md-sys-color-success);
+    font-weight: 700;
+}
+
+.preview-option-item--correct .option-key {
+    background-color: var(--md-sys-color-success);
+    color: var(--md-sys-color-on-success);
+    border-color: var(--md-sys-color-success);
+}
+
+.pagination-btn.is-disabled {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+@media (min-width: 768px) {
+    .subject-health-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .filter-bar--logs-ext {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .filter-bar--logs-ext .filter-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-end;
+    }
+}
+
+@media (min-width: 1120px) {
+    .filter-bar--logs-ext {
+        grid-template-columns: 1.45fr 1fr 1fr 0.9fr 0.9fr 0.95fr;
+    }
+}

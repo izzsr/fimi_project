@@ -978,5 +978,111 @@
             if (backdropEl) $(backdropEl).addClass("is-hidden").attr("aria-hidden", "true");
             form.submit();
         });
+
+        /* ------------------------------------------------------------------
+           Teacher Note Preview Modal (Safe DOM textContent binding)
+           ------------------------------------------------------------------ */
+        $(document).on("click", ".js-teacher-preview-note", function () {
+            var $btn = $(this);
+            var $row = $btn.closest("tr");
+            var srcEl = $row.find(".js-note-source")[0];
+            var bodyText = srcEl ? (srcEl.textContent || "") : "";
+            var updated = String($btn.attr("data-note-updated") || "");
+            var posted = String($btn.attr("data-note-date") || "");
+            var editUrl = String($btn.attr("data-edit-url") || "");
+            var isAlt = $btn.attr("data-is-alt") === "1";
+
+            $("#tPreviewNoteCode").text($btn.attr("data-note-code") || "");
+            $("#tPreviewNoteTitle").text($btn.attr("data-note-title") || "Revision Note Preview");
+            $("#tPreviewNoteAuthor").text($btn.attr("data-note-author") || "");
+            $("#tPreviewNoteDate").text(
+                updated ? ("Posted " + posted + " · Updated " + updated) : ("Posted " + posted)
+            );
+
+            var $sub = $("#tPreviewNoteSubject");
+            $sub.text($btn.attr("data-subject-name") || "").toggleClass("badge-pill--success", isAlt);
+
+            var contentEl = document.getElementById("tPreviewNoteContent");
+            if (contentEl) {
+                contentEl.textContent = bodyText;
+            }
+
+            var $editLink = $("#tPreviewEditLink");
+            if (editUrl) {
+                $editLink.attr("href", editUrl).removeClass("is-hidden");
+            } else {
+                $editLink.attr("href", "#").addClass("is-hidden");
+            }
+
+            var bodyWrap = document.querySelector("#teacherNotePreviewModal .m3e-dialog-body");
+            if (bodyWrap) bodyWrap.scrollTop = 0;
+
+            openM3eModal("teacherNotePreviewModal", this);
+        });
+
+        /* ------------------------------------------------------------------
+           Teacher Question Preview Modal (Safe DOM textContent binding)
+           ------------------------------------------------------------------ */
+        $(document).on("click", ".js-teacher-preview-question", function () {
+            var $row = $(this).closest("tr");
+            var $src = $row.find(".js-question-source");
+            if (!$src.length) return;
+
+            var code = String($src.attr("data-q-code") || "");
+            var subject = String($src.attr("data-subject-name") || "");
+            var isAlt = $src.attr("data-is-alt") === "1";
+            var correctKey = String($src.attr("data-correct-key") || "");
+            var editUrl = String($src.attr("data-edit-url") || "");
+
+            $("#qPreviewCode").text(code);
+            $("#qPreviewSubject").text(subject).toggleClass("badge-pill--success", isAlt);
+            $("#qPreviewKey").text("Correct Key: " + correctKey);
+            $("#qPreviewPrompt").text($src.find(".js-q-prompt").text() || "");
+            $("#qPreviewExplanation").text($src.find(".js-q-explanation").text() || "");
+
+            var optListEl = document.getElementById("qPreviewOptions");
+            if (optListEl) {
+                optListEl.textContent = "";
+                $src.find(".js-q-opt").each(function () {
+                    var key = String($(this).attr("data-opt-key") || "");
+                    var text = $(this).text() || "";
+
+                    var li = document.createElement("li");
+                    li.className = "preview-option-item" + (key === correctKey ? " preview-option-item--correct" : "");
+
+                    var keyBadge = document.createElement("span");
+                    keyBadge.className = "option-key";
+                    keyBadge.textContent = key;
+
+                    var textSpan = document.createElement("span");
+                    textSpan.className = "option-text";
+                    textSpan.textContent = text;
+
+                    li.appendChild(keyBadge);
+                    li.appendChild(textSpan);
+
+                    if (key === correctKey) {
+                        var tag = document.createElement("span");
+                        tag.className = "badge-pill badge-pill--success";
+                        tag.textContent = "Correct";
+                        li.appendChild(tag);
+                    }
+
+                    optListEl.appendChild(li);
+                });
+            }
+
+            var $editLink = $("#qPreviewEditLink");
+            if (editUrl) {
+                $editLink.attr("href", editUrl).removeClass("is-hidden");
+            } else {
+                $editLink.attr("href", "#").addClass("is-hidden");
+            }
+
+            var bodyWrap = document.querySelector("#teacherQuestionPreviewModal .m3e-dialog-body");
+            if (bodyWrap) bodyWrap.scrollTop = 0;
+
+            openM3eModal("teacherQuestionPreviewModal", this);
+        });
     });
 }(jQuery));
