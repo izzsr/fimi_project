@@ -1,248 +1,143 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
-$page_title  = 'Instant Assessment Feedback | FiMi (FitMind)';
+$page_title = 'Instant Assessment Feedback | FiMi (FitMind)';
 $page_layout = 'student';
-$active_nav  = 'quizzes';
+$active_nav = 'quizzes';
 
 $student_id = fimi_current_user_id();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $submitted_csrf = $_POST['csrf_token'] ?? '';
-    $subject_id     = (int) ($_POST['subject_id'] ?? 0);
-    $raw_answers    = isset($_POST['answers']) && is_array($_POST['answers']) ? $_POST['answers'] : [];
-    $raw_qids       = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
+    $subject_id = (int) ($_POST['subject_id'] ?? 0);
+    $raw_answers = isset($_POST['answers']) && is_array($_POST['answers']) ? $_POST['answers'] : [];
+    $raw_qids = isset($_POST['question_ids']) && is_array($_POST['question_ids']) ? $_POST['question_ids'] : [];
 
-    if (!fimi_verify_csrf($submitted_csrf) || $subject_id <= 0 || !($pdo instanceof PDO)) {
+    if (!fimi_verify_csrf($_POST['csrf_token'] ?? null) || $subject_id <= 0 || !($pdo instanceof PDO)) {
         header('Location: take_quiz.php?error=invalid_submission');
         exit;
     }
 
     try {
-        // Verify active subject exists
-        $subj_stmt = $pdo->prepare('SELECT subject_id, subject_name FROM subject WHERE subject_id = :sid AND is_active = 1 LIMIT 1');
-        $subj_stmt->execute([':sid' => $subject_id]);
-        $subject = $subj_stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$subject) {
-            header('Location: take_quiz.php?error=invalid_submission');
-            exit;
-        }
-
-        // Fetch exact active questions evaluated on the student's quiz sheet
-        $clean_qids = array_values(array_unique(array_filter(array_map('intval', $raw_qids), static fn(int $id): bool => $id > 0)));
-
-        if (!empty($clean_qids)) {
-            $placeholders = implode(',', array_fill(0, count($clean_qids), '?'));
-            $q_sql        = "SELECT question_id, question_text, correct_option, explanation
-                             FROM quiz_question
-                             WHERE subject_id = ? AND is_active = 1 AND question_id IN ({$placeholders})
-                             ORDER BY question_id ASC";
-            $q_stmt       = $pdo->prepare($q_sql);
-            $q_stmt->execute(array_merge([$subject_id], $clean_qids));
-        } else {
-            $q_stmt = $pdo->prepare(
-                'SELECT question_id, question_text, correct_option, explanation
-                 FROM quiz_question
-                 WHERE subject_id = :sid AND is_active = 1
-                 ORDER BY question_id ASC'
-            );
-            $q_stmt->execute([':sid' => $subject_id]);
-        }
-
-        $questions = $q_stmt->fetchAll(PDO::FETCH_ASSOC);
-        $total_q   = count($questions);
-
-        if ($total_q === 0) {
-            header('Location: take_quiz.php?subject_id=' . $subject_id . '&error=invalid_submission');
-            exit;
-        }
-
-        // Deterministic Server-Side Scoring (BR-05)
-        $correct_count = 0;
-        $results       = [];
-
-        foreach ($questions as $idx => $item) {
-            $qid         = (int) $item['question_id'];
-            $student_ans = strtoupper(trim((string) ($raw_answers[$qid] ?? '')));
-            if (!in_array($student_ans, ['A', 'B', 'C', 'D'], true)) {
-                $student_ans = 'None';
-            }
-
-            $is_correct = ($student_ans === $item['correct_option']);
-            if ($is_correct) {
-                $correct_count++;
-            }
-
-            $results[] = [
-                'display_num'    => $idx + 1,
-                'question_text'  => $item['question_text'],
-                'student_answer' => $student_ans,
-                'correct_option' => $item['correct_option'],
-                'is_correct'     => $is_correct,
-                'explanation'    => $item['explanation'],
-            ];
-        }
-
-        $score_percentage = round(($correct_count / $total_q) * 100, 2);
-
-        // Atomic insert into immutable quiz_attempt log + audit_log (BR-06)
-        $pdo->beginTransaction();
-
-        $ins_stmt = $pdo->prepare(
-            'INSERT INTO quiz_attempt (user_id, subject_id, total_question, correct_count, score_percentage)
-             VALUES (:uid, :sid, :tq, :cc, :pct)'
-        );
-        $ins_stmt->execute([
-            ':uid' => $student_id,
-            ':sid' => $subject_id,
-            ':tq'  => $total_q,
-            ':cc'  => $correct_count,
-            ':pct' => $score_percentage,
-        ]);
-
-        $attempt_id   = (int) $pdo->lastInsertId();
-        $attempt_code = fimi_format_code('AT', $attempt_id);
-
-        fimi_audit_log($pdo, $student_id, 'QUIZ_SUBMIT', 'quiz_attempt:' . $attempt_code);
-
-        $pdo->commit();
-
-        // Store scored breakdown in session and PRG-redirect to prevent duplicate resubmission
-        $_SESSION['last_quiz_result'] = [
-            'attempt_id'       => $attempt_id,
-            'attempt_code'     => $attempt_code,
-            'subject_id'       => $subject_id,
-            'subject_name'     => $subject['subject_name'],
-            'total_question'   => $total_q,
-            'correct_count'    => $correct_count,
-            'score_percentage' => $score_percentage,
-            'results'          => $results,
-        ];
-
-        header('Location: quiz_process.php?attempt=' . $attempt_id);
+        $result = fimi_grade_and_record_attempt($pdo, $student_id, $subject_id, $raw_qids, $raw_answers);
+        $_SESSION['last_quiz_result'] = $result;
+        header('Location: quiz_process.php?attempt=' . (int) $result['attempt_id']);
+        exit;
+    } catch (InvalidArgumentException $e) {
+        $code = in_array($e->getMessage(), ['incomplete_quiz', 'tampered_submission'], true)
+            ? $e->getMessage()
+            : 'invalid_submission';
+        header('Location: take_quiz.php?subject_id=' . $subject_id . '&error=' . urlencode($code));
         exit;
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
         error_log('[FiMi Quiz Process Error] ' . $e->getMessage());
         header('Location: take_quiz.php?subject_id=' . $subject_id . '&error=invalid_submission');
         exit;
     }
 }
 
-// GET request: only render a freshly scored session attempt; otherwise return to take_quiz.php
 $attempt_data = $_SESSION['last_quiz_result'] ?? null;
-if (!$attempt_data || !is_array($attempt_data)) {
+$requested_attempt_id = (int) ($_GET['attempt'] ?? 0);
+
+if (
+    !$attempt_data
+    || !is_array($attempt_data)
+    || (int) ($attempt_data['user_id'] ?? 0) !== $student_id
+    || ($requested_attempt_id > 0 && $requested_attempt_id !== (int) ($attempt_data['attempt_id'] ?? 0))
+) {
     header('Location: take_quiz.php');
     exit;
 }
 
 $score_percentage = (float) $attempt_data['score_percentage'];
-$pass_status      = ($score_percentage >= 75.0)
-    ? 'EXCELLENT PASS'
-    : (($score_percentage >= 50.0) ? 'PASS' : 'NEEDS REVISION');
+$is_pass = $score_percentage >= 50.0;
+$status_meta = fimi_status_meta($score_percentage, false);
+$grade_letter = fimi_grade($score_percentage);
+
+$ring_circ = 326.73; // 2 * pi * 52
+$ring_offset = round($ring_circ * (1 - max(0, min(100, $score_percentage)) / 100), 2);
+$ring_tone = $is_pass ? 'm3e-ring-fill--success' : 'm3e-ring-fill--danger';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
-        <section class="portal-page-header">
-            <span class="eyebrow">Practise &middot; Understand &middot; Improve &middot; <?php echo htmlspecialchars($attempt_data['attempt_code'], ENT_QUOTES, 'UTF-8'); ?></span>
-            <h1>Interactive Assessment Arena - <?php echo htmlspecialchars($attempt_data['subject_name'], ENT_QUOTES, 'UTF-8'); ?></h1>
-            <p>Completed <?php echo (int) $attempt_data['total_question']; ?>-question attempt &middot; Itemized scoring and teacher rationales shown below.</p>
-        </section>
-
-        <section class="feedback-layout">
-            <div class="quiz-col-head">
-                <h2>Instant assessment feedback</h2>
-                <span class="badge-pill badge-pill--success badge-pill--uppercase">Saved &amp; Submitted</span>
-            </div>
-
-            <!-- Score Summary Banner -->
-            <article class="feedback-summary-card <?php echo $score_percentage >= 50.0 ? 'feedback-summary-card--pass' : 'feedback-summary-card--fail'; ?>">
-                <div class="feedback-summary-title">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="9 12 11 14 15 10"></polyline>
-                    </svg>
-                    <span>Attempt Completed! (<?php echo htmlspecialchars($attempt_data['attempt_code'], ENT_QUOTES, 'UTF-8'); ?>)</span>
+        <div class="quiz-arena">
+            <section class="result-hero <?php echo $is_pass ? 'result-hero--pass' : 'result-hero--fail'; ?>">
+                <div class="hero-deco-shape hero-deco-shape--a" aria-hidden="true"></div>
+                <div style="position:relative; z-index:1;">
+                    <span class="badge-pill <?php echo $is_pass ? 'badge-pill--success' : 'badge-pill--danger'; ?> badge-pill--uppercase">
+                        Saved &amp; Submitted &middot; <?php echo e($attempt_data['attempt_code']); ?>
+                    </span>
+                    <h1><?php echo $is_pass ? 'Attempt Completed!' : 'Needs Revision — Review Below'; ?></h1>
+                    <p>
+                        <strong><?php echo e($attempt_data['subject_name']); ?></strong> &middot;
+                        <?php echo (int) $attempt_data['correct_count']; ?> / <?php echo (int) $attempt_data['total_question']; ?> correct &middot;
+                        Status: <strong><?php echo e($status_meta['label']); ?></strong>
+                    </p>
                 </div>
-                <div class="feedback-summary-label">Your Result:</div>
-                <div class="feedback-score-row">
-                    <span class="feedback-score-big"><?php echo htmlspecialchars(number_format($score_percentage, 2), ENT_QUOTES, 'UTF-8'); ?>%</span>
-                    <span>(<?php echo (int) $attempt_data['correct_count']; ?> / <?php echo (int) $attempt_data['total_question']; ?> Correct)</span>
-                </div>
-                <div class="feedback-status-line">
-                    Status: <?php echo htmlspecialchars($pass_status, ENT_QUOTES, 'UTF-8'); ?>
-                </div>
-            </article>
-
-            <!-- Itemized Question Rationales -->
-            <div class="rationale-grid">
-                <?php foreach ($attempt_data['results'] as $res): ?>
-                    <article class="rationale-card">
-                        <div class="rationale-card-head">
-                            <strong>Q<?php echo (int) $res['display_num']; ?> Result</strong>
-                            <?php if ($res['is_correct']): ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Correct">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <polyline points="9 12 11 14 15 10"></polyline>
-                                </svg>
-                            <?php else: ?>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Incorrect">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <line x1="15" y1="9" x2="9" y2="15"></line>
-                                    <line x1="9" y1="9" x2="15" y2="15"></line>
-                                </svg>
-                            <?php endif; ?>
+                <div class="result-score-badge" style="position:relative; z-index:1;">
+                    <div class="m3e-ring-wrap m3e-ring-wrap--lg" role="img" aria-label="Score <?php echo e(number_format($score_percentage, 1)); ?> percent, Grade <?php echo e($grade_letter); ?>">
+                        <svg class="m3e-ring-svg" viewBox="0 0 132 132" aria-hidden="true">
+                            <circle class="m3e-ring-track" cx="66" cy="66" r="52" />
+                            <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="66" cy="66" r="52"
+                                stroke-dasharray="<?php echo $ring_circ; ?>"
+                                stroke-dashoffset="<?php echo $ring_circ; ?>"
+                                data-target-offset="<?php echo $ring_offset; ?>" />
+                        </svg>
+                        <div class="m3e-ring-center" aria-hidden="true">
+                            <span class="m3e-ring-value"><?php echo e(number_format($score_percentage, 0)); ?>%</span>
+                            <span class="m3e-ring-sub">Grade <?php echo e($grade_letter); ?></span>
                         </div>
+                    </div>
+                </div>
+            </section>
 
-                        <p style="font-size: 0.875rem; color: var(--text-main); margin-bottom: 0.45rem;">
-                            <?php echo htmlspecialchars($res['question_text'], ENT_QUOTES, 'UTF-8'); ?>
-                        </p>
+            <div class="section-header-row" style="margin-bottom:1rem;">
+                <h2>Itemized Results &amp; Teacher Rationales</h2>
+                <span class="inventory-count-pill"><?php echo (int) $attempt_data['total_question']; ?> Questions</span>
+            </div>
 
-                        <p class="rationale-verdict <?php echo $res['is_correct'] ? 'text-success' : 'text-danger'; ?>">
-                            <?php if ($res['is_correct']): ?>
-                                [ CORRECT ] - Your Answer: (<?php echo htmlspecialchars($res['student_answer'], ENT_QUOTES, 'UTF-8'); ?>)
-                            <?php else: ?>
-                                [ INCORRECT ] - Your Answer: (<?php echo htmlspecialchars($res['student_answer'], ENT_QUOTES, 'UTF-8'); ?>) &middot; Correct Key: (<?php echo htmlspecialchars($res['correct_option'], ENT_QUOTES, 'UTF-8'); ?>)
-                            <?php endif; ?>
-                        </p>
+            <?php foreach ($attempt_data['results'] as $res): ?>
+                <article class="review-card <?php echo $res['is_correct'] ? 'review-card--correct' : 'review-card--wrong'; ?>">
+                    <div class="question-card-head">
+                        <span class="question-number">Q<?php echo (int) $res['display_num']; ?> Result</span>
+                        <span class="badge-pill <?php echo $res['is_correct'] ? 'badge-pill--success' : 'badge-pill--danger'; ?>">
+                            <?php echo $res['is_correct'] ? 'Correct' : 'Incorrect'; ?>
+                        </span>
+                    </div>
+                    <h3 style="font-size:1.03rem; margin-bottom:0.35rem;"><?php echo e($res['question_text']); ?></h3>
 
-                        <div class="teacher-explanation-box">
-                            <span class="note-preview-label">Teacher Explanation</span>
-                            <p><?php echo htmlspecialchars($res['explanation'], ENT_QUOTES, 'UTF-8'); ?></p>
+                    <div class="review-answer-grid">
+                        <div class="review-answer-box <?php echo $res['is_correct'] ? 'review-answer-box--correct' : 'review-answer-box--wrong'; ?>">
+                            <strong>Your Answer</strong>
+                            Option (<?php echo e($res['student_answer']); ?>)<?php if (!empty($res['student_answer_text'])): ?> &mdash; <?php echo e($res['student_answer_text']); ?><?php endif; ?>
                         </div>
-                    </article>
-                <?php endforeach; ?>
-            </div>
+                        <?php if (!$res['is_correct']): ?>
+                            <div class="review-answer-box review-answer-box--correct">
+                                <strong>Correct Key</strong>
+                                Option (<?php echo e($res['correct_option']); ?>)<?php if (!empty($res['correct_option_text'])): ?> &mdash; <?php echo e($res['correct_option_text']); ?><?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
 
-            <!-- Post-Submission Actions -->
-            <div class="feedback-cta-stack">
-                <a href="take_quiz.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-outline btn-lg btn-block">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="1 4 1 10 7 10"></polyline>
-                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-                    </svg>
-                    <span>Retake Quiz for Iterative Mastery</span>
-                </a>
-                <a href="progress_history.php" class="btn btn-primary btn-lg btn-block">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <line x1="18" y1="20" x2="18" y2="10"></line>
-                        <line x1="12" y1="20" x2="12" y2="4"></line>
-                        <line x1="6" y1="20" x2="6" y2="14"></line>
-                    </svg>
-                    <span>View Personal Progress History</span>
-                </a>
+                    <div class="review-explanation">
+                        <strong>Teacher Explanation:</strong> <?php echo e($res['explanation']); ?>
+                    </div>
+                </article>
+            <?php endforeach; ?>
+
+            <div class="quiz-submit-bar">
+                <a href="take_quiz.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-tonal btn-lg">Retake Quiz</a>
+                <div class="m3e-btn-group">
+                    <a href="generate_pdf.php" class="btn btn-outline btn-lg" data-loader-label="Generating PDF dossier…">Export PDF</a>
+                    <a href="progress_history.php" class="btn btn-primary btn-lg">Progress History &rarr;</a>
+                </div>
             </div>
-        </section>
+        </div>
     </div>
 </main>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

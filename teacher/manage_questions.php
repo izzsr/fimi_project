@@ -512,6 +512,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 $excerpt = mb_strlen($row['question_text']) > 90
                                     ? mb_substr($row['question_text'], 0, 90) . '…'
                                     : $row['question_text'];
+                                $is_editing = ($editing_question && (int) $editing_question['question_id'] === $qid);
                                 ?>
                                 <tr class="<?php echo $is_being_edited ? 'is-editing' : ($view_mode === 'archived' ? 'row-archived' : ''); ?>">
                                     <td class="col-title tabular-nums"><?php echo e(fimi_format_code('QZ', $qid)); ?></td>

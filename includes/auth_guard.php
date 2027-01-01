@@ -1,63 +1,80 @@
 <?php
 
 /**
- * FiMi (FitMind) - Session, CSRF, Audit & RBAC Security Gate (BR-02, NFR-01)
+ * FiMi (FitMind) - Hardened Session, CSRF, Audit & RBAC Middleware
+ * Supports Student, Teacher, and Admin roles with Material 3 Expressive 403 UI.
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    ini_set('session.cookie_httponly', '1');
-    ini_set('session.use_strict_mode', '1');
-    session_start();
+date_default_timezone_set('Asia/Kuala_Lumpur');
+require_once __DIR__ . '/functions.php';
+
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
 }
 
 if (!defined('FIMI_SESSION_TIMEOUT')) {
-    define('FIMI_SESSION_TIMEOUT', 1800); // 30 minutes idle timeout
+    define('FIMI_SESSION_TIMEOUT', 1800);
+}
+if (!defined('FIMI_BCRYPT_COST')) {
+    define('FIMI_BCRYPT_COST', 12);
+}
+if (!defined('FIMI_MAX_LOGIN_FAILS')) {
+    define('FIMI_MAX_LOGIN_FAILS', 5);
 }
 
-/**
- * Resolve relative path back to root from /student, /teacher, or /status.
- */
+if (session_status() === PHP_SESSION_NONE) {
+    $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['SERVER_PORT'] ?? '') == '443');
+
+    ini_set('session.use_strict_mode', '1');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $is_https,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
 function fimi_base_path(): string
 {
     $current_dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-    return in_array($current_dir, ['student', 'teacher', 'status'], true) ? '../' : './';
+    return in_array($current_dir, ['student', 'teacher', 'admin', 'status', 'api'], true) ? '../' : './';
 }
 
-/**
- * Check if a user session is currently authenticated and within idle timeout.
- */
-function fimi_is_logged_in(): bool
-{
-    if (empty($_SESSION['user_id']) || empty($_SESSION['role'])) {
-        return false;
-    }
-
-    if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > FIMI_SESSION_TIMEOUT) {
-        return false;
-    }
-
-    return true;
-}
-
-/**
- * Return the authenticated user's numeric ID, or 0 if guest.
- */
 function fimi_current_user_id(): int
 {
     return !empty($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
 }
 
-/**
- * Return the current authenticated user's role ('Student' | 'Teacher' | '').
- */
 function fimi_current_role(): string
 {
     return $_SESSION['role'] ?? '';
 }
 
-/**
- * Generate or return the active session CSRF token.
- */
+function fimi_current_user_agent(): string
+{
+    return substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255);
+}
+
+function fimi_is_logged_in(): bool
+{
+    if (empty($_SESSION['user_id']) || empty($_SESSION['role'])) {
+        return false;
+    }
+    if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > FIMI_SESSION_TIMEOUT) {
+        return false;
+    }
+    if (isset($_SESSION['user_agent']) && $_SESSION['user_agent'] !== fimi_current_user_agent()) {
+        return false;
+    }
+    return true;
+}
+
 function fimi_csrf_token(): string
 {
     if (empty($_SESSION['csrf_token'])) {
@@ -66,9 +83,6 @@ function fimi_csrf_token(): string
     return $_SESSION['csrf_token'];
 }
 
-/**
- * Verify a submitted CSRF token safely in constant time.
- */
 function fimi_verify_csrf(?string $submitted_token): bool
 {
     if ($submitted_token === null || empty($_SESSION['csrf_token'])) {
@@ -77,32 +91,20 @@ function fimi_verify_csrf(?string $submitted_token): bool
     return hash_equals($_SESSION['csrf_token'], $submitted_token);
 }
 
-/**
- * Format numeric primary keys into SDD display codes (e.g. ST0000001, TC0000001, AT0000001).
- */
-function fimi_format_code(string $prefix, int $id): string
-{
-    return $prefix . str_pad((string) $id, 7, '0', STR_PAD_LEFT);
-}
-
-/**
- * Clear session state & cookie completely (used on timeout or deactivated account).
- */
 function fimi_clear_session(): void
 {
     $_SESSION = [];
 
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
-        setcookie(
-            session_name(),
-            '',
-            time() - 42000,
-            $params['path'],
-            $params['domain'],
-            $params['secure'],
-            $params['httponly']
-        );
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'domain' => $params['domain'],
+            'secure' => $params['secure'],
+            'httponly' => $params['httponly'],
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
     }
 
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -110,9 +112,6 @@ function fimi_clear_session(): void
     }
 }
 
-/**
- * Record a security/operational event into audit_log (SDD Table 3.2.7).
- */
 function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string $target_entity = null): void
 {
     if (!$db_handle) {
@@ -123,8 +122,8 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
     }
 
     $ip_address = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
-    $action     = substr($action_type, 0, 60);
-    $target     = $target_entity !== null ? substr($target_entity, 0, 50) : null;
+    $action = substr($action_type, 0, 60);
+    $target = $target_entity !== null ? substr($target_entity, 0, 50) : null;
 
     try {
         if ($db_handle instanceof PDO) {
@@ -133,44 +132,136 @@ function fimi_audit_log($db_handle, ?int $user_id, string $action_type, ?string 
                  VALUES (:uid, :action, :target, :ip)'
             );
             $stmt->execute([
-                ':uid'    => $user_id,
+                ':uid' => $user_id,
                 ':action' => $action,
                 ':target' => $target,
-                ':ip'     => $ip_address,
+                ':ip' => $ip_address,
             ]);
         } elseif ($db_handle instanceof mysqli) {
             $stmt = $db_handle->prepare(
                 'INSERT INTO audit_log (user_id, action_type, target_entity, ip_address)
                  VALUES (?, ?, ?, ?)'
             );
-            $stmt->bind_param('isss', $user_id, $action, $target, $ip_address);
-            $stmt->execute();
-            $stmt->close();
+            if ($stmt) {
+                $stmt->bind_param('isss', $user_id, $action, $target, $ip_address);
+                $stmt->execute();
+                $stmt->close();
+            }
         }
     } catch (Throwable $e) {
         error_log('[FiMi Audit Log Error] ' . $e->getMessage());
     }
 }
 
-/**
- * Enforce authentication, idle timeout, active account check, and RBAC role (BR-02).
- */
-function fimi_require_auth(string $required_role = ''): void
+function fimi_is_login_locked($db_handle, string $email): bool
+{
+    if (!($db_handle instanceof PDO)) {
+        return false;
+    }
+
+    $ip = substr($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', 0, 45);
+    $target = substr('email:' . strtolower($email), 0, 50);
+
+    try {
+        $stmt = $db_handle->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN target_entity = :target THEN 1 ELSE 0 END), 0) AS email_fails,
+                COALESCE(SUM(CASE WHEN ip_address = :ip THEN 1 ELSE 0 END), 0) AS ip_fails
+             FROM audit_log
+             WHERE action_type = 'LOGIN_FAIL'
+               AND created_at >= (NOW() - INTERVAL 15 MINUTE)"
+        );
+        $stmt->execute([':target' => $target, ':ip' => $ip]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $email_fails = (int) ($row['email_fails'] ?? 0);
+        $ip_fails = (int) ($row['ip_fails'] ?? 0);
+
+        return ($email_fails >= FIMI_MAX_LOGIN_FAILS || $ip_fails >= (FIMI_MAX_LOGIN_FAILS * 2));
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+function fimi_render_forbidden(string $base): void
+{
+    http_response_code(403);
+    $role = fimi_current_role();
+    $own_dash = $base . fimi_dashboard_path($role);
+
+    $page_title = '403 Forbidden | FiMi (FitMind)';
+    $page_layout = match ($role) {
+        'Admin' => 'admin',
+        'Teacher' => 'teacher',
+        default => 'student',
+    };
+    require_once __DIR__ . '/header.php';
+?>
+    <main id="main-content" tabindex="-1" class="auth-page-section">
+        <div class="container auth-container-center">
+            <article class="auth-card" style="text-align:center;">
+                <div class="icon-tile icon-tile--danger" style="margin-inline:auto;" aria-hidden="true">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </div>
+                <span class="badge-pill badge-pill--danger badge-pill--uppercase" style="margin-bottom:0.85rem;">HTTP 403 &middot; Forbidden</span>
+                <h1 class="auth-card-title">Access Denied</h1>
+                <div class="auth-title-bar" style="margin-inline:auto;" aria-hidden="true"></div>
+                <p class="auth-subtitle">
+                    Your account role (<strong><?php echo e($role); ?></strong>) does not have
+                    permission to access this resource. This attempt has been recorded in the security audit log.
+                </p>
+                <a href="<?php echo e($own_dash); ?>" class="btn btn-primary btn-lg btn-block">Return to My Dashboard</a>
+            </article>
+        </div>
+    </main>
+<?php
+    require_once __DIR__ . '/footer.php';
+    exit;
+}
+
+function fimi_require_auth(string $required_role = '', bool $expect_json = false): void
 {
     $base = fimi_base_path();
 
-    // Prevent browser caching of authenticated pages
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     header('Pragma: no-cache');
 
     if (empty($_SESSION['user_id']) || empty($_SESSION['role'])) {
+        if ($expect_json) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Authentication required.']);
+            exit;
+        }
         header('Location: ' . $base . 'login.php?error=auth_required');
         exit;
     }
 
-    // Check idle session expiration
     if (!empty($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > FIMI_SESSION_TIMEOUT) {
         fimi_clear_session();
+        if ($expect_json) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Session expired.']);
+            exit;
+        }
+        header('Location: ' . $base . 'login.php?error=session_expired');
+        exit;
+    }
+
+    if (isset($_SESSION['user_agent']) && $_SESSION['user_agent'] !== fimi_current_user_agent()) {
+        $db_handle = $GLOBALS['pdo'] ?? ($GLOBALS['conn'] ?? null);
+        fimi_audit_log($db_handle, (int) $_SESSION['user_id'], 'SESSION_UA_MISMATCH', 'user:' . (int) $_SESSION['user_id']);
+        fimi_clear_session();
+        if ($expect_json) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Session invalidated.']);
+            exit;
+        }
         header('Location: ' . $base . 'login.php?error=session_expired');
         exit;
     }
@@ -178,7 +269,6 @@ function fimi_require_auth(string $required_role = ''): void
     $uid = (int) $_SESSION['user_id'];
     $db_handle = $GLOBALS['pdo'] ?? ($GLOBALS['conn'] ?? null);
 
-    // If DB handle is loaded on page, verify account is still active and sync role
     if ($db_handle instanceof PDO) {
         try {
             $stmt = $db_handle->prepare('SELECT role, full_name, is_active FROM user WHERE user_id = :uid LIMIT 1');
@@ -188,23 +278,34 @@ function fimi_require_auth(string $required_role = ''): void
             if (!$row || (int) $row['is_active'] !== 1) {
                 fimi_audit_log($db_handle, $uid, 'SESSION_REVOKED', 'user:' . $uid);
                 fimi_clear_session();
+                if ($expect_json) {
+                    http_response_code(401);
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['error' => 'Account inactive.']);
+                    exit;
+                }
                 header('Location: ' . $base . 'login.php?error=auth_required');
                 exit;
             }
 
-            $_SESSION['role']      = $row['role'];
+            $_SESSION['role'] = $row['role'];
             $_SESSION['full_name'] = $row['full_name'];
         } catch (Throwable $e) {
             error_log('[FiMi Auth Check Error] ' . $e->getMessage());
         }
     }
 
-    // Enforce RBAC role boundary (BR-02)
     if ($required_role !== '' && fimi_current_role() !== $required_role) {
         $script_name = basename($_SERVER['SCRIPT_NAME'] ?? 'unknown');
         fimi_audit_log($db_handle, $uid, 'RBAC_DENIED', substr('page:' . $script_name, 0, 50));
-        header('Location: ' . $base . 'login.php?error=unauthorized');
-        exit;
+
+        if ($expect_json) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['error' => 'Forbidden: insufficient role permissions.']);
+            exit;
+        }
+        fimi_render_forbidden($base);
     }
 
     $_SESSION['last_activity'] = time();

@@ -1,22 +1,23 @@
 <?php
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Teacher');
 
-$page_title  = 'Teacher Workstation | FiMi (FitMind)';
+$page_title = 'Teacher Workstation | FiMi (FitMind)';
 $page_layout = 'teacher';
 
-$teacher_id   = fimi_current_user_id();
+$teacher_id = fimi_current_user_id();
 $teacher_code = fimi_format_code('TC', $teacher_id);
 
-$active_students  = 0;
-$total_attempts   = 0;
-$cohort_avg       = 0.0;
+$active_students = 0;
+$total_attempts = 0;
+$cohort_avg = 0.0;
 $flagged_attempts = 0;
-$recent_cohort    = [];
+$recent_cohort = [];
 $recent_inquiries = [];
-$db_msg           = '';
+$db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
@@ -30,21 +31,12 @@ if ($pdo instanceof PDO) {
         )->fetch(PDO::FETCH_ASSOC);
 
         if ($agg_row) {
-            $total_attempts   = (int) $agg_row['total_attempts'];
-            $cohort_avg       = (float) $agg_row['cohort_avg'];
+            $total_attempts = (int) $agg_row['total_attempts'];
+            $cohort_avg = (float) $agg_row['cohort_avg'];
             $flagged_attempts = (int) $agg_row['flagged_count'];
         }
 
-        $rec_stmt = $pdo->query(
-            'SELECT qa.attempt_id, qa.score_percentage, qa.attempt_date,
-                    u.full_name AS student_name, s.subject_name
-             FROM quiz_attempt qa
-             INNER JOIN user u ON u.user_id = qa.user_id
-             INNER JOIN subject s ON s.subject_id = qa.subject_id
-             ORDER BY qa.attempt_date DESC, qa.attempt_id DESC
-             LIMIT 5'
-        );
-        $recent_cohort = $rec_stmt ? $rec_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $recent_cohort = fimi_get_cohort_logs($pdo, 0, 'all', '', 5, 0);
 
         $inq_stmt = $pdo->query(
             'SELECT inquiry_id, sender_name, sender_email, message, submitted_at
@@ -58,160 +50,182 @@ if ($pdo instanceof PDO) {
         $db_msg = 'Unable to load cohort dashboard metrics right now.';
     }
 } else {
-    $db_msg = 'Database connection is unavailable.';
+    $db_msg = $db_error ?? 'Database connection is unavailable.';
 }
+
+$ring_circ = 238.76; // 2 * pi * 38
+$ring_pct = $total_attempts > 0 ? max(0, min(100, $cohort_avg)) : 0;
+$ring_offset = round($ring_circ * (1 - $ring_pct / 100), 2);
+$ring_tone = ($total_attempts > 0 && $cohort_avg < 50.0) ? 'm3e-ring-fill--danger' : 'm3e-ring-fill--success';
+$ring_label = $total_attempts > 0
+    ? 'Cohort average ' . number_format($cohort_avg, 1) . ' percent, Grade ' . fimi_grade($cohort_avg)
+    : 'No student quiz attempts recorded yet';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
-
-<main class="portal-main">
+<main id="main-content" tabindex="-1" class="portal-main">
     <div class="container">
         <section class="portal-page-header">
-            <span class="eyebrow">Teacher / Admin Workstation &middot; <?php echo htmlspecialchars($teacher_code, ENT_QUOTES, 'UTF-8'); ?></span>
-            <h1>Cohort Oversight &amp; Curriculum Control</h1>
-            <p>Manage Cambridge Year 9 Business &amp; Commerce revision units, MCQ banks, and student progress.</p>
+            <div class="portal-header-copy">
+                <span class="eyebrow">Teacher Workstation &middot; <?php echo e($teacher_code); ?></span>
+                <h1>Cohort Oversight &amp; Curriculum Control</h1>
+                <p>Manage Business &amp; Commerce revision units, MCQ banks, and student progress.</p>
+            </div>
+            <div class="portal-header-aside">
+                <div class="m3e-ring-wrap" role="img" aria-label="<?php echo e($ring_label); ?>">
+                    <svg class="m3e-ring-svg" viewBox="0 0 96 96" aria-hidden="true">
+                        <circle class="m3e-ring-track" cx="48" cy="48" r="38" />
+                        <circle class="m3e-ring-fill <?php echo $ring_tone; ?>" cx="48" cy="48" r="38"
+                            stroke-dasharray="<?php echo $ring_circ; ?>"
+                            stroke-dashoffset="<?php echo $ring_circ; ?>"
+                            data-target-offset="<?php echo $ring_offset; ?>" />
+                    </svg>
+                    <div class="m3e-ring-center" aria-hidden="true">
+                        <span class="m3e-ring-value"><?php echo $total_attempts > 0 ? e(number_format($cohort_avg, 0) . '%') : '—'; ?></span>
+                        <span class="m3e-ring-sub"><?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($cohort_avg)) : 'Cohort'; ?></span>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <?php if ($db_msg !== ''): ?>
-            <div class="alert alert-danger" role="alert">
-                <span><?php echo htmlspecialchars($db_msg, ENT_QUOTES, 'UTF-8'); ?></span>
-            </div>
+            <div class="alert alert-danger" role="alert"><span><?php echo e($db_msg); ?></span></div>
         <?php endif; ?>
 
-        <!-- Action Bar -->
-        <div class="teacher-action-bar">
-            <a href="manage_notes.php" class="btn btn-outline">+ Add New Revision Note</a>
-            <a href="manage_questions.php" class="btn btn-primary">+ Add Question to Pool</a>
-            <a href="student_logs.php" class="btn btn-outline">View Student Cohort Log</a>
-        </div>
-
-        <!-- Live Cohort KPI Summary -->
         <section class="kpi-grid-4" aria-label="Cohort metrics">
-            <article class="kpi-box kpi-box--surface">
-                <span class="kpi-label">Active Year 9 Students</span>
-                <div class="kpi-value"><?php echo $active_students; ?></div>
-                <span class="kpi-sub">Registered active accounts</span>
+            <article class="kpi-box kpi-box--primary">
+                <div class="kpi-copy">
+                    <span class="kpi-label">Active Students</span>
+                    <div class="kpi-value"><?php echo $active_students; ?></div>
+                    <span class="kpi-sub">Registered active accounts</span>
+                </div>
+                <span class="kpi-icon-shape" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                </span>
             </article>
 
             <article class="kpi-box kpi-box--surface">
-                <span class="kpi-label">Total Quiz Attempts</span>
-                <div class="kpi-value"><?php echo $total_attempts; ?></div>
-                <span class="kpi-sub">Immutable audit records</span>
+                <div class="kpi-copy">
+                    <span class="kpi-label">Total Quiz Attempts</span>
+                    <div class="kpi-value"><?php echo $total_attempts; ?></div>
+                    <span class="kpi-sub">Immutable audit records</span>
+                </div>
+                <span class="kpi-icon-shape" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                    </svg>
+                </span>
             </article>
 
             <article class="kpi-box <?php echo ($total_attempts > 0 && $cohort_avg < 50.0) ? 'kpi-box--danger' : 'kpi-box--success'; ?>">
-                <span class="kpi-label">Cohort Average Score</span>
-                <div class="kpi-value"><?php echo htmlspecialchars(number_format($cohort_avg, 1), ENT_QUOTES, 'UTF-8'); ?>%</div>
-                <span class="kpi-sub">Across all assessments</span>
+                <div class="kpi-copy">
+                    <span class="kpi-label">Cohort Average Score</span>
+                    <div class="kpi-value"><?php echo e(number_format($cohort_avg, 1)); ?>%</div>
+                    <span class="kpi-sub"><?php echo $total_attempts > 0 ? 'Grade ' . e(fimi_grade($cohort_avg)) : 'No attempts yet'; ?></span>
+                </div>
+                <span class="kpi-icon-shape" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="9" />
+                        <polyline points="9 12 11 14 15 10" />
+                    </svg>
+                </span>
             </article>
 
             <article class="kpi-box <?php echo $flagged_attempts > 0 ? 'kpi-box--danger' : 'kpi-box--success'; ?>">
-                <span class="kpi-label">Low-Performance Flags (&lt;50%)</span>
-                <div class="kpi-value"><?php echo $flagged_attempts; ?></div>
-                <span class="kpi-sub">
-                    <a href="student_logs.php?status=flagged" style="color:inherit; text-decoration:underline;">Inspect flagged attempts &rarr;</a>
+                <div class="kpi-copy">
+                    <span class="kpi-label">Low-Performance Flags (&lt;50%)</span>
+                    <div class="kpi-value"><?php echo $flagged_attempts; ?></div>
+                    <span class="kpi-sub">
+                        <a href="student_logs.php?status=flagged" class="kpi-link-inline">Inspect flagged attempts &rarr;</a>
+                    </span>
+                </div>
+                <span class="kpi-icon-shape" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
                 </span>
             </article>
         </section>
 
-        <!-- Recent Cohort Attempts Preview -->
-        <section class="inventory-card">
-            <div class="inventory-card-head">
-                <h2>Recent Student Cohort Activity</h2>
-                <a href="student_logs.php" class="action-edit">View All Cohort Logs &rarr;</a>
-            </div>
+        <div class="stacked-panels">
+            <article class="panel-card" aria-labelledby="recentCohortHeading">
+                <div class="panel-card-header">
+                    <h2 id="recentCohortHeading">Recent Student Cohort Activity</h2>
+                    <a href="student_logs.php" class="btn btn-tonal btn-pill">View All Logs &rarr;</a>
+                </div>
 
-            <?php if (!empty($recent_cohort)): ?>
-                <div class="table-responsive">
-                    <table class="inventory-table">
-                        <thead>
-                            <tr>
-                                <th>Attempt ID</th>
-                                <th>Student Name</th>
-                                <th>Subject Track</th>
-                                <th>Score (%)</th>
-                                <th>Status</th>
-                                <th>Date</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($recent_cohort as $row): ?>
-                                <?php
-                                $score = (float) $row['score_percentage'];
-                                if ($score < 50.0) {
-                                    $pill       = 'badge-pill--danger';
-                                    $status_txt = 'NEEDS SUPPORT (<50%)';
-                                    $txt_cls    = 'text-danger';
-                                } elseif ($score >= 85.0) {
-                                    $pill       = 'badge-pill--success';
-                                    $status_txt = 'EXCELLENT PASS';
-                                    $txt_cls    = 'text-success';
-                                } elseif ($score >= 75.0) {
-                                    $pill       = '';
-                                    $status_txt = 'PASS';
-                                    $txt_cls    = 'text-success';
-                                } else {
-                                    $pill       = 'badge-pill--warning';
-                                    $status_txt = 'MODERATE PASS';
-                                    $txt_cls    = 'text-muted';
-                                }
-                                ?>
+                <?php if (!empty($recent_cohort)): ?>
+                    <div class="table-scroll" role="region" aria-label="Recent student cohort activity" tabindex="0">
+                        <table class="data-table">
+                            <caption class="sr-only">Five most recent student quiz attempts across tracks</caption>
+                            <thead>
                                 <tr>
-                                    <td data-label="Attempt ID"><strong><?php echo htmlspecialchars(fimi_format_code('AT', (int) $row['attempt_id']), ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Student Name"><?php echo htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Subject Track"><?php echo htmlspecialchars($row['subject_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Score (%)"><span class="badge-pill <?php echo $pill; ?>"><?php echo htmlspecialchars(number_format($score, 1) . '%', ENT_QUOTES, 'UTF-8'); ?></span></td>
-                                    <td data-label="Status"><span class="<?php echo $txt_cls; ?> font-semibold"><?php echo $status_txt; ?></span></td>
-                                    <td data-label="Date"><?php echo htmlspecialchars(date('Y-m-d', strtotime($row['attempt_date'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <th scope="col">Attempt</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Subject</th>
+                                    <th scope="col">Score</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Date</th>
                                 </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php else: ?>
-                <div class="empty-state-box">
-                    <p>No student quiz attempts recorded yet.</p>
-                </div>
-            <?php endif; ?>
-        </section>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($recent_cohort as $row): ?>
+                                    <?php
+                                    $score = (float) $row['score_percentage'];
+                                    $meta = fimi_status_meta($score, true);
+                                    ?>
+                                    <tr>
+                                        <td class="col-title tabular-nums"><?php echo e(fimi_format_code('AT', (int) $row['attempt_id'])); ?></td>
+                                        <td><?php echo e($row['student_name']); ?></td>
+                                        <td><?php echo e($row['subject_name']); ?></td>
+                                        <td><span class="badge-pill <?php echo e($meta['pill_class']); ?>"><?php echo e(number_format($score, 1) . '%'); ?></span></td>
+                                        <td><span class="<?php echo e($meta['text_class']); ?> font-semibold"><?php echo e($meta['label']); ?></span></td>
+                                        <td class="tabular-nums"><?php echo e(date('Y-m-d', strtotime($row['attempt_date']))); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?>
+                    <div class="empty-state">
+                        <p>No student quiz attempts recorded yet.</p>
+                    </div>
+                <?php endif; ?>
+            </article>
 
-        <!-- Recent Support Inquiries (FR-14) -->
-        <section class="inventory-card" aria-label="Recent support inquiries">
-            <div class="inventory-card-head">
-                <h2>Recent Support &amp; Feedback Inquiries (FR-14)</h2>
-                <span class="inventory-count-pill"><?php echo count($recent_inquiries); ?> recent</span>
-            </div>
+            <article class="panel-card panel-card--tinted" aria-labelledby="supportInquiriesHeading">
+                <div class="panel-card-header">
+                    <h2 id="supportInquiriesHeading">Support Inquiries (FR-14)</h2>
+                    <span class="inventory-count-pill"><?php echo count($recent_inquiries); ?> recent</span>
+                </div>
 
-            <?php if (!empty($recent_inquiries)): ?>
-                <div class="table-responsive">
-                    <table class="inventory-table">
-                        <thead>
-                            <tr>
-                                <th>Sender</th>
-                                <th>Email</th>
-                                <th>Message</th>
-                                <th>Submitted At</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($recent_inquiries as $inq): ?>
-                                <tr>
-                                    <td data-label="Sender"><strong><?php echo htmlspecialchars($inq['sender_name'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                    <td data-label="Email"><?php echo htmlspecialchars($inq['sender_email'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Message"><?php echo htmlspecialchars($inq['message'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td data-label="Submitted At"><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($inq['submitted_at'])), ENT_QUOTES, 'UTF-8'); ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php else: ?>
-                <div class="empty-state-box">
-                    <p>No public or student support inquiries submitted yet.</p>
-                </div>
-            <?php endif; ?>
-        </section>
+                <?php if (!empty($recent_inquiries)): ?>
+                    <div class="inquiry-feed">
+                        <?php foreach ($recent_inquiries as $inq): ?>
+                            <div class="inquiry-item">
+                                <div class="inquiry-item-head">
+                                    <strong><?php echo e($inq['sender_name']); ?></strong>
+                                    <span class="inquiry-item-meta"><?php echo e(date('Y-m-d H:i', strtotime($inq['submitted_at']))); ?></span>
+                                </div>
+                                <div class="inquiry-item-meta" style="margin-bottom:0.35rem;"><?php echo e($inq['sender_email']); ?></div>
+                                <p><?php echo e($inq['message']); ?></p>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="empty-state">
+                        <p>No public or student support inquiries submitted yet.</p>
+                    </div>
+                <?php endif; ?>
+            </article>
+        </div>
     </div>
 </main>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
