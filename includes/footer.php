@@ -66,6 +66,36 @@ $validation_ver = is_file($validation_fs) ? (string) filemtime($validation_fs) :
     </footer>
 <?php endif; ?>
 
+<!-- Global M3E Confirm Dialog (Archive / Destructive Actions) -->
+<dialog id="fimiConfirmDialog" class="m3e-dialog" aria-labelledby="fimiConfirmTitle" aria-describedby="fimiConfirmMessage">
+    <div class="m3e-dialog-card">
+        <div class="m3e-dialog-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+        </div>
+        <h3 id="fimiConfirmTitle" class="m3e-dialog-title">Confirm Archive</h3>
+        <p id="fimiConfirmMessage" class="m3e-dialog-message">Archive this record? You can restore it later from the Archived tab.</p>
+        <div class="m3e-dialog-actions">
+            <button type="button" id="fimiConfirmCancel" class="btn btn-tonal">Cancel</button>
+            <button type="button" id="fimiConfirmAccept" class="btn btn-danger">Archive</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- Global M3E Snackbar Toast -->
+<div id="fimiSnackbar" class="m3e-snackbar" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Global M3E Morphing Loader Overlay -->
+<div id="fimiLoader" class="m3e-loading-overlay is-hidden" role="status" aria-live="polite" aria-busy="true">
+    <div class="m3e-loader-container" aria-hidden="true">
+        <div class="m3e-loader-shape"></div>
+    </div>
+    <span id="fimiLoaderLabel" class="m3e-loader-label">Loading…</span>
+</div>
+
 <script src="<?php echo e($jquery_src); ?>"></script>
 <script src="<?php echo e($validation_src . '?v=' . $validation_ver); ?>"></script>
 </body>
