@@ -2521,3 +2521,69 @@ fieldset.question-card .option-grid {
         grid-template-columns: 1.45fr 1fr 1fr 0.9fr 0.9fr 0.95fr;
     }
 }
+
+/* ==========================================================================
+   Student Portal Enhancements (Mastery Bars, Reading Time, Review Filters)
+   ========================================================================== */
+.subject-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: var(--md-sys-shape-corner-full);
+    background-color: var(--md-sys-color-surface-container-highest);
+    overflow: hidden;
+    margin: 0.3rem 0 0.55rem;
+}
+
+.subject-progress-fill {
+    height: 100%;
+    border-radius: var(--md-sys-shape-corner-full);
+    background-color: var(--md-sys-color-primary);
+    transition: width 0.65s var(--md-sys-motion-spatial-default);
+}
+
+.subject-progress-fill--success {
+    background: linear-gradient(90deg, var(--md-sys-color-primary), var(--md-sys-color-success));
+}
+
+.subject-progress-fill--danger {
+    background-color: var(--md-sys-color-error);
+}
+
+.reading-time-pill {
+    font-family: var(--font-display);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.note-updated-tag {
+    margin-left: 0.35rem;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.68rem;
+}
+
+.quiz-review-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 1.05rem;
+}
+
+.quiz-review-filters .subject-chip {
+    cursor: pointer;
+}
+
+@media print {
+    .quiz-review-toolbar .js-print-review,
+    .quiz-review-filters,
+    .quiz-submit-bar {
+        display: none !important;
+    }
+
+    .review-card {
+        break-inside: avoid;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+    }
+}
