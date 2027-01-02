@@ -5,21 +5,41 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+/** @var string|null $db_error */
+$db_error = $db_error ?? ($GLOBALS['db_error'] ?? null);
+
 $page_title = 'Modular Revision Notes Directory | FiMi (FitMind)';
 $page_layout = 'student';
 $active_nav = 'notes';
 
-$selected_subject_id = isset($_GET['subject_id']) ? (int) $_GET['subject_id'] : 0;
-$keyword = trim($_GET['q'] ?? '');
+$selected_subject_id = isset($_GET['subject_id']) ? max(0, (int) $_GET['subject_id']) : 0;
+$keyword = mb_substr(trim($_GET['q'] ?? ''), 0, 100);
+$raw_sort = $_GET['sort'] ?? 'newest';
+$sort_key = in_array($raw_sort, ['newest', 'oldest', 'title_asc', 'updated'], true) ? $raw_sort : 'newest';
+$page_num = max(1, (int) ($_GET['page'] ?? 1));
+$per_page = 8;
 
 $subjects = [];
+$subject_question_counts = [];
+$all_notes_count = 0;
+$all_matching = [];
 $notes = [];
+$pagination = fimi_paginate(0, $per_page, 1);
 $db_msg = '';
 
 if ($pdo instanceof PDO) {
     try {
-        $subjects = fimi_get_active_subjects($pdo, false);
-        $notes = fimi_search_notes($pdo, $selected_subject_id, $keyword);
+        $subjects = fimi_get_active_subjects($pdo, true);
+        foreach ($subjects as $sub) {
+            $sid = (int) $sub['subject_id'];
+            $subject_question_counts[$sid] = (int) $sub['question_count'];
+            $all_notes_count += (int) $sub['note_count'];
+        }
+        $all_matching = fimi_search_notes($pdo, $selected_subject_id, $keyword, $sort_key);
+        $pagination = fimi_paginate(count($all_matching), $per_page, $page_num);
+        $notes = array_slice($all_matching, $pagination['offset'], $pagination['per_page']);
     } catch (Throwable $e) {
         error_log('[FiMi View Notes Error] ' . $e->getMessage());
         $db_msg = 'Unable to load revision notes right now. Please try again.';
@@ -36,6 +56,12 @@ foreach ($subjects as $sub) {
     }
 }
 
+$base_qs = array_filter([
+    'subject_id' => $selected_subject_id ?: null,
+    'q' => $keyword !== '' ? $keyword : null,
+    'sort' => $sort_key !== 'newest' ? $sort_key : null,
+]);
+
 require_once __DIR__ . '/../includes/header.php';
 ?>
 <main id="main-content" tabindex="-1" class="portal-main">
@@ -44,10 +70,12 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="portal-header-copy">
                 <span class="eyebrow">Your Learning Library</span>
                 <h1>Modular Revision Notes Directory</h1>
-                <p>Explore teacher-vetted notes for Business &amp; Commerce.</p>
+                <p>Explore teacher-vetted notes for Business &amp; Commerce at your own pace.</p>
             </div>
             <div class="portal-header-aside">
-                <span class="inventory-count-pill" aria-live="polite"><?php echo count($notes); ?> modular <?php echo count($notes) === 1 ? 'note' : 'notes'; ?></span>
+                <span class="inventory-count-pill" aria-live="polite">
+                    <?php echo $pagination['total']; ?> matching <?php echo $pagination['total'] === 1 ? 'note' : 'notes'; ?>
+                </span>
             </div>
         </section>
 
@@ -57,22 +85,37 @@ require_once __DIR__ . '/../includes/header.php';
 
         <?php if (!empty($subjects)): ?>
             <nav class="subject-chip-row" aria-label="Quick subject filter">
-                <a href="view_notes.php<?php echo $keyword !== '' ? '?q=' . urlencode($keyword) : ''; ?>"
+                <?php
+                $all_qs = http_build_query(array_filter([
+                    'q' => $keyword !== '' ? $keyword : null,
+                    'sort' => $sort_key !== 'newest' ? $sort_key : null,
+                ]));
+                ?>
+                <a href="view_notes.php<?php echo $all_qs !== '' ? '?' . e($all_qs) : ''; ?>"
                     class="subject-chip <?php echo $selected_subject_id === 0 ? 'is-active' : ''; ?>"
-                    <?php echo $selected_subject_id === 0 ? 'aria-current="true"' : ''; ?>>All Tracks</a>
+                    <?php echo $selected_subject_id === 0 ? 'aria-current="true"' : ''; ?>>
+                    All Tracks (<?php echo $all_notes_count; ?>)
+                </a>
                 <?php foreach ($subjects as $sub): ?>
                     <?php
-                    $is_cur = ((int) $sub['subject_id'] === $selected_subject_id);
-                    $qs = 'subject_id=' . (int) $sub['subject_id'] . ($keyword !== '' ? '&q=' . urlencode($keyword) : '');
+                    $sid = (int) $sub['subject_id'];
+                    $is_cur = ($sid === $selected_subject_id);
+                    $qs = http_build_query(array_filter([
+                        'subject_id' => $sid,
+                        'q' => $keyword !== '' ? $keyword : null,
+                        'sort' => $sort_key !== 'newest' ? $sort_key : null,
+                    ]));
                     ?>
                     <a href="view_notes.php?<?php echo e($qs); ?>"
                         class="subject-chip <?php echo $is_cur ? 'is-active' : ''; ?>"
-                        <?php echo $is_cur ? 'aria-current="true"' : ''; ?>><?php echo e($sub['subject_name']); ?></a>
+                        <?php echo $is_cur ? 'aria-current="true"' : ''; ?>>
+                        <?php echo e($sub['subject_name']); ?> (<?php echo (int) $sub['note_count']; ?>)
+                    </a>
                 <?php endforeach; ?>
             </nav>
         <?php endif; ?>
 
-        <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar" role="search" aria-label="Filter revision notes">
+        <form id="notesFilterForm" action="view_notes.php" method="GET" class="filter-bar filter-bar--logs" role="search" aria-label="Filter revision notes">
             <div class="form-group mb-0">
                 <label for="filterKeyword" class="form-label">Search Keyword</label>
                 <div class="input-icon-wrap">
@@ -98,9 +141,19 @@ require_once __DIR__ . '/../includes/header.php';
                 </select>
             </div>
 
+            <div class="form-group mb-0">
+                <label for="filterSort" class="form-label">Sort Notes</label>
+                <select id="filterSort" name="sort" class="form-control">
+                    <option value="newest" <?php echo $sort_key === 'newest' ? 'selected' : ''; ?>>Newest First</option>
+                    <option value="updated" <?php echo $sort_key === 'updated' ? 'selected' : ''; ?>>Recently Updated</option>
+                    <option value="oldest" <?php echo $sort_key === 'oldest' ? 'selected' : ''; ?>>Oldest First</option>
+                    <option value="title_asc" <?php echo $sort_key === 'title_asc' ? 'selected' : ''; ?>>Topic Title (A&ndash;Z)</option>
+                </select>
+            </div>
+
             <div class="filter-actions">
                 <button type="submit" class="btn btn-primary">Search</button>
-                <?php if ($selected_subject_id > 0 || $keyword !== ''): ?>
+                <?php if ($selected_subject_id > 0 || $keyword !== '' || $sort_key !== 'newest'): ?>
                     <a href="view_notes.php" class="btn btn-tonal">Reset</a>
                 <?php endif; ?>
             </div>
@@ -117,18 +170,29 @@ require_once __DIR__ . '/../includes/header.php';
             <section class="notes-grid" id="notesDirectoryGrid" aria-label="Revision notes list">
                 <?php foreach ($notes as $note): ?>
                     <?php
-                    $is_alt = ((int) $note['subject_id'] % 2 === 0);
+                    $sid = (int) $note['subject_id'];
+                    $is_alt = ($sid % 2 === 0);
                     $note_code = fimi_format_code('NT', (int) $note['note_id']);
                     $plain_text = trim((string) $note['content']);
                     $preview_text = mb_strlen($plain_text) > 135 ? mb_substr($plain_text, 0, 135) . '...' : $plain_text;
-                    $formatted_date = date('d F Y', strtotime($note['date_posted']));
+                    $word_count = str_word_count($plain_text);
+                    $read_mins = max(1, (int) ceil($word_count / 180));
+                    $posted_date = date('d F Y', strtotime($note['date_posted']));
+                    $was_updated = (
+                        !empty($note['updated_at'])
+                        && strtotime($note['updated_at']) > strtotime($note['date_posted']) + 60
+                    );
+                    $date_meta = $was_updated
+                        ? $posted_date . ' (Updated ' . date('d M Y', strtotime($note['updated_at'])) . ')'
+                        : $posted_date;
+                    $has_quiz = ($subject_question_counts[$sid] ?? 0) > 0;
                     ?>
                     <article class="note-card">
                         <div class="note-card-top">
                             <span class="badge-pill <?php echo $is_alt ? 'badge-pill--success' : ''; ?>">
                                 <?php echo e($note['subject_name']); ?>
                             </span>
-                            <span class="curriculum-track-id"><?php echo e($note_code); ?></span>
+                            <span class="reading-time-pill"><?php echo $read_mins; ?> min read</span>
                         </div>
 
                         <h2><?php echo e($note['topic_title']); ?></h2>
@@ -141,7 +205,10 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="note-full-source is-hidden" aria-hidden="true"><?php echo e($plain_text); ?></div>
 
                         <div class="note-meta">
-                            Author: <strong><?php echo e($note['author_name']); ?></strong> &middot; <?php echo e($formatted_date); ?>
+                            Author: <strong><?php echo e($note['author_name']); ?></strong> &middot; <?php echo e($date_meta); ?>
+                            <?php if ($was_updated): ?>
+                                <span class="badge-pill badge-pill--warning note-updated-tag">Updated</span>
+                            <?php endif; ?>
                         </div>
 
                         <div class="note-card-footer">
@@ -149,19 +216,49 @@ require_once __DIR__ . '/../includes/header.php';
                                 class="btn btn-tonal btn-pill open-note-reader-btn"
                                 aria-label="Read full modular note: <?php echo e($note['topic_title']); ?>"
                                 data-note-code="<?php echo e($note_code); ?>"
-                                data-subject-id="<?php echo (int) $note['subject_id']; ?>"
+                                data-subject-id="<?php echo $sid; ?>"
                                 data-subject-name="<?php echo e($note['subject_name']); ?>"
                                 data-is-alt="<?php echo $is_alt ? '1' : '0'; ?>"
                                 data-note-title="<?php echo e($note['topic_title']); ?>"
                                 data-note-author="<?php echo e($note['author_name']); ?>"
-                                data-note-date="<?php echo e($formatted_date); ?>">
-                                Read Full Modular Note
+                                data-note-date="<?php echo e($date_meta); ?>"
+                                data-has-quiz="<?php echo $has_quiz ? '1' : '0'; ?>">
+                                Read Full Note
                             </button>
-                            <a href="take_quiz.php?subject_id=<?php echo (int) $note['subject_id']; ?>" class="btn btn-primary btn-pill">Practise Quiz &rarr;</a>
+                            <?php if ($has_quiz): ?>
+                                <a href="take_quiz.php?subject_id=<?php echo $sid; ?>" class="btn btn-primary btn-pill">Practise Quiz &rarr;</a>
+                            <?php else: ?>
+                                <span class="btn btn-outline btn-pill" aria-disabled="true" style="opacity:0.6; pointer-events:none;">Quiz Coming Soon</span>
+                            <?php endif; ?>
                         </div>
                     </article>
                 <?php endforeach; ?>
             </section>
+
+            <?php if ($pagination['pages'] > 1): ?>
+                <?php
+                $from_idx = $pagination['offset'] + 1;
+                $to_idx = min($pagination['total'], $pagination['offset'] + count($notes));
+                $win_start = max(1, $pagination['page'] - 2);
+                $win_end = min($pagination['pages'], $pagination['page'] + 2);
+                ?>
+                <nav class="pagination-bar" aria-label="Revision notes pages">
+                    <span class="pagination-info">Showing <?php echo $from_idx; ?>&ndash;<?php echo $to_idx; ?> of <?php echo $pagination['total']; ?></span>
+                    <div class="pagination-links">
+                        <?php if ($pagination['page'] > 1): ?>
+                            <a class="pagination-btn" href="view_notes.php?<?php echo e(http_build_query($base_qs + ['page' => $pagination['page'] - 1])); ?>">&larr; Prev</a>
+                        <?php endif; ?>
+                        <?php for ($p = $win_start; $p <= $win_end; $p++): ?>
+                            <a class="pagination-btn <?php echo $p === $pagination['page'] ? 'is-active' : ''; ?>"
+                                href="view_notes.php?<?php echo e(http_build_query($base_qs + ['page' => $p])); ?>"
+                                <?php echo $p === $pagination['page'] ? 'aria-current="page"' : ''; ?>><?php echo $p; ?></a>
+                        <?php endfor; ?>
+                        <?php if ($pagination['page'] < $pagination['pages']): ?>
+                            <a class="pagination-btn" href="view_notes.php?<?php echo e(http_build_query($base_qs + ['page' => $pagination['page'] + 1])); ?>">Next &rarr;</a>
+                        <?php endif; ?>
+                    </div>
+                </nav>
+            <?php endif; ?>
         <?php else: ?>
             <div class="empty-state">
                 <div class="empty-state-icon" aria-hidden="true">
