@@ -1,26 +1,71 @@
 <?php
+
+/**
+ * FiMi (FitMind) - Dynamic PDF Progress Report Generator
+ * Uses vendored FPDF (offline-first, zero CDN dependency)
+ */
+
+date_default_timezone_set('Asia/Kuala_Lumpur');
+
 require_once __DIR__ . '/../includes/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
 $fpdf_path = __DIR__ . '/../libs/fpdf/fpdf.php';
 if (!file_exists($fpdf_path)) {
-    http_response_code(503);
-    die('FPDF library missing. Ensure libs/fpdf/fpdf.php is installed.');
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('PDF library missing. Expected file at: libs/fpdf/fpdf.php');
 }
-
-if (!($pdo instanceof PDO)) {
-    http_response_code(503);
-    die('Database service unavailable. Cannot generate official progress report right now.');
-}
-
 require_once $fpdf_path;
+
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+if (!($pdo instanceof PDO)) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Database connection unavailable. Cannot generate progress report.');
+}
 
 $student_id = fimi_current_user_id();
 $student_code = fimi_format_code('ST', $student_id);
-$student_name = $_SESSION['full_name'] ?? 'Student';
-$student_email = $_SESSION['email'] ?? 'N/A';
+$filter_subject_id = isset($_GET['subject_id']) ? max(0, (int) $_GET['subject_id']) : 0;
+$output_mode = (($_GET['mode'] ?? '') === 'view') ? 'I' : 'D';
+$generated_at = date('d M Y, h:i A');
+$report_ref = 'RPT-' . date('Ymd') . '-' . str_pad((string) $student_id, 3, '0', STR_PAD_LEFT);
+
+// Fetch fresh student profile from DB so report never uses stale session values
+$u_stmt = $pdo->prepare('SELECT full_name, email FROM user WHERE user_id = :uid LIMIT 1');
+$u_stmt->execute([':uid' => $student_id]);
+$u_row = $u_stmt->fetch(PDO::FETCH_ASSOC);
+
+$student_name = $u_row['full_name'] ?? ($_SESSION['full_name'] ?? 'Student');
+$student_email = $u_row['email'] ?? ($_SESSION['email'] ?? 'N/A');
+
+$summary = fimi_get_student_summary($pdo, $student_id, $filter_subject_id, 'all');
+$total_attempts = $summary['total_attempts'];
+$avg_score = $summary['avg_score'];
+$best_score = $summary['best_score'];
+$attempts = fimi_get_student_attempts($pdo, $student_id, 0, 0, $filter_subject_id, 'all', 'date_desc');
+$subject_stats = fimi_get_student_subject_stats($pdo, $student_id);
+
+$scope_label = 'All Active Subjects';
+if ($filter_subject_id > 0) {
+    $filtered_subjects = array_values(array_filter(
+        $subject_stats,
+        static fn(array $s): bool => (int) $s['subject_id'] === $filter_subject_id
+    ));
+    if (!empty($filtered_subjects)) {
+        $subject_stats = $filtered_subjects;
+        $scope_label = $filtered_subjects[0]['subject_name'];
+    } else {
+        $filter_subject_id = 0;
+    }
+}
+
+fimi_audit_log($pdo, $student_id, 'PDF_EXPORT', 'report:' . $report_ref . ($filter_subject_id > 0 ? ',subject:' . $filter_subject_id : ''));
 
 function pdf_text(string $text): string
 {
@@ -28,310 +73,230 @@ function pdf_text(string $text): string
     return $converted !== false ? $converted : $text;
 }
 
-function pdf_fit_text(string $text, int $max_chars): string
+class FiMiReportPDF extends FPDF
 {
-    $clean = trim(preg_replace('/\s+/', ' ', $text) ?? $text);
-    if (mb_strlen($clean) <= $max_chars) {
-        return pdf_text($clean);
-    }
-    return pdf_text(mb_substr($clean, 0, max(1, $max_chars - 3)) . '...');
-}
-
-$attempts = [];
-$total_attempts = 0;
-$avg_score = 0.0;
-
-try {
-    $kpi = $pdo->prepare(
-        'SELECT COUNT(*) AS total_attempts, COALESCE(AVG(score_percentage), 0) AS avg_score
-         FROM quiz_attempt
-         WHERE user_id = :uid'
-    );
-    $kpi->execute([':uid' => $student_id]);
-    $row = $kpi->fetch(PDO::FETCH_ASSOC);
-    $total_attempts = (int) ($row['total_attempts'] ?? 0);
-    $avg_score = (float) ($row['avg_score'] ?? 0.0);
-
-    $stmt = $pdo->prepare(
-        'SELECT qa.attempt_id, qa.total_question, qa.correct_count, qa.score_percentage,
-                qa.attempt_date, s.subject_name
-         FROM quiz_attempt qa
-         INNER JOIN subject s ON s.subject_id = qa.subject_id
-         WHERE qa.user_id = :uid
-         ORDER BY qa.attempt_date DESC, qa.attempt_id DESC'
-    );
-    $stmt->execute([':uid' => $student_id]);
-    $attempts = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    fimi_audit_log($pdo, $student_id, 'PDF_EXPORT', 'user:' . $student_id);
-} catch (Throwable $e) {
-    error_log('[FiMi PDF Export Error] ' . $e->getMessage());
-    http_response_code(500);
-    die('Unable to generate progress report at this time.');
-}
-
-class FiMiProgressPDF extends FPDF
-{
-    public string $logo_path = '';
-    public string $report_ref = '';
-    public string $issued_date = '';
-    public bool $repeat_table_header = false;
-
-    public function renderAttemptTableHeader(): void
-    {
-        $this->SetFillColor(233, 237, 242);
-        $this->SetDrawColor(30, 58, 95);
-        $this->SetLineWidth(0.35);
-        $this->SetTextColor(30, 36, 43);
-        $this->SetFont('Helvetica', 'B', 8.5);
-
-        $this->Cell(20, 8, 'REF ID', 'TB', 0, 'C', true);
-        $this->Cell(58, 8, 'SUBJECT MODULE', 'TB', 0, 'L', true);
-        $this->Cell(34, 8, 'DATE TAKEN', 'TB', 0, 'C', true);
-        $this->Cell(18, 8, 'SCORE', 'TB', 0, 'C', true);
-        $this->Cell(18, 8, 'PERCENT', 'TB', 0, 'C', true);
-        $this->Cell(12, 8, 'GRADE', 'TB', 0, 'C', true);
-        $this->Cell(20, 8, 'STATUS', 'TB', 1, 'C', true);
-
-        $this->SetDrawColor(203, 213, 225);
-        $this->SetLineWidth(0.2);
-    }
+    public string $reportRef = '';
+    public string $generatedAt = '';
 
     public function Header(): void
     {
-        $text_x = 15.0;
+        $this->SetFillColor(29, 78, 216);
+        $this->Rect(0, 0, 210, 28, 'F');
 
-        // Place institution/platform logo safely on the left of the letterhead
-        if ($this->logo_path !== '' && is_file($this->logo_path) && filesize($this->logo_path) > 0) {
-            $img_info = @getimagesize($this->logo_path);
-            if (is_array($img_info) && $img_info[0] > 0 && $img_info[1] > 0) {
-                $supported = [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_GIF];
-                if (in_array($img_info[2], $supported, true)) {
-                    $target_h = 15.0;
-                    $calc_w = $target_h * ($img_info[0] / $img_info[1]);
-                    $draw_w = min(22.0, $calc_w);
-                    $draw_h = ($draw_w < $calc_w) ? 0.0 : $target_h;
-
-                    try {
-                        $this->Image($this->logo_path, 15, 11, $draw_w, $draw_h);
-                        $text_x = 15.0 + $draw_w + 4.5;
-                    } catch (Throwable $e) {
-                        // Fall back cleanly to text-only header if PNG encoding is unsupported by FPDF
-                        $text_x = 15.0;
-                    }
-                }
-            }
-        }
-
-        // Left block: Official title & academic program
-        $this->SetTextColor(30, 36, 43);
-        $this->SetFont('Helvetica', 'B', 14);
-        $this->SetXY($text_x, 11.5);
-        $this->Cell(102, 6, 'FiMi (FitMind) Revision Portal', 0, 1, 'L');
-
-        $this->SetTextColor(90, 101, 115);
-        $this->SetFont('Helvetica', '', 8.5);
-        $this->SetX($text_x);
-        $this->Cell(102, 4.3, 'Cambridge Lower Secondary - Business & Commerce', 0, 1, 'L');
+        $this->SetXY(15, 7);
+        $this->SetFont('Helvetica', 'B', 16);
+        $this->SetTextColor(255, 255, 255);
+        $this->Cell(125, 7, pdf_text('FiMi (FitMind) Progress Report'), 0, 0, 'L');
 
         $this->SetFont('Helvetica', 'B', 8.5);
-        $this->SetTextColor(30, 58, 95);
-        $this->SetX($text_x);
-        $this->Cell(102, 4.3, 'OFFICIAL STUDENT PROGRESS REPORT', 0, 0, 'L');
+        $this->Cell(55, 7, pdf_text('REF: ' . $this->reportRef), 0, 1, 'R');
 
-        // Right block: Document reference metadata
-        $this->SetTextColor(90, 101, 115);
-        $this->SetFont('Helvetica', '', 7.8);
-        $this->SetXY(140, 12);
-        $this->Cell(55, 4.2, 'Reference: ' . $this->report_ref, 0, 1, 'R');
-        $this->SetX(140);
-        $this->Cell(55, 4.2, 'Date Issued: ' . $this->issued_date, 0, 1, 'R');
-        $this->SetX(140);
-        $this->Cell(55, 4.2, 'Classification: Confidential', 0, 0, 'R');
+        $this->SetX(15);
+        $this->SetFont('Helvetica', '', 9);
+        $this->SetTextColor(219, 234, 254);
+        $this->Cell(125, 6, pdf_text('Cambridge Lower Secondary  |  Business & Commerce Revision System'), 0, 0, 'L');
+        $this->Cell(55, 6, pdf_text($this->generatedAt), 0, 1, 'R');
 
-        // Crisp double institutional divider
-        $this->SetDrawColor(30, 58, 95);
-        $this->SetLineWidth(0.7);
-        $this->Line(15, 29.5, 195, 29.5);
-        $this->SetDrawColor(203, 213, 225);
-        $this->SetLineWidth(0.2);
-        $this->Line(15, 30.8, 195, 30.8);
-
-        $this->SetY(36);
-
-        // Repeat column header automatically on continuation pages
-        if ($this->PageNo() > 1 && $this->repeat_table_header) {
-            $this->SetFont('Helvetica', 'B', 9);
-            $this->SetTextColor(90, 101, 115);
-            $this->Cell(180, 5.5, 'Recorded Quiz Attempt History (Continued)', 0, 1, 'L');
-            $this->Ln(1);
-            $this->renderAttemptTableHeader();
-        }
+        $this->Ln(10);
     }
 
     public function Footer(): void
     {
-        $this->SetY(-17);
-        $this->SetDrawColor(203, 213, 225);
-        $this->SetLineWidth(0.25);
+        $this->SetY(-16);
+        $this->SetDrawColor(226, 232, 240);
         $this->Line(15, $this->GetY(), 195, $this->GetY());
 
-        $this->SetY(-14);
-        $this->SetFont('Helvetica', '', 7.8);
-        $this->SetTextColor(100, 110, 125);
-        $this->Cell(130, 5, 'FiMi (FitMind) | Confidential Student Academic Record | PDPA Compliant', 0, 0, 'L');
-        $this->Cell(50, 5, 'Page ' . $this->PageNo() . ' of {nb}', 0, 0, 'R');
+        $this->SetY(-13);
+        $this->SetFont('Helvetica', 'I', 8);
+        $this->SetTextColor(100, 116, 139);
+        $this->Cell(120, 6, pdf_text('FiMi System  |  UTeM DITU3934 Workshop  |  Confidential Student Record'), 0, 0, 'L');
+        $this->Cell(60, 6, pdf_text('Page ' . $this->PageNo() . ' of {nb}'), 0, 0, 'R');
     }
 }
 
-$logo_fs_path = __DIR__ . '/../assets/images/logo.png';
-$standing = ($total_attempts === 0)
-    ? 'No Attempts Recorded'
-    : ($avg_score >= 50.0 ? 'Satisfactory' : 'Requires Academic Review');
-$avg_display = ($total_attempts > 0)
-    ? number_format($avg_score, 1) . '% (Grade ' . fimi_grade($avg_score) . ')'
-    : 'N/A';
-
-$pdf = new FiMiProgressPDF('P', 'mm', 'A4');
-$pdf->logo_path = $logo_fs_path;
-$pdf->report_ref = 'FIMI-' . date('Ymd-His');
-$pdf->issued_date = date('d M Y');
+$pdf = new FiMiReportPDF('P', 'mm', 'A4');
+$pdf->reportRef = $report_ref;
+$pdf->generatedAt = $generated_at;
 $pdf->AliasNbPages();
-$pdf->SetTitle('FiMi Student Progress Report - ' . $student_name);
-$pdf->SetAuthor('FiMi (FitMind) Revision Portal');
-$pdf->SetMargins(15, 36, 15);
+$pdf->SetMargins(15, 34, 15);
 $pdf->SetAutoPageBreak(true, 22);
+$pdf->SetTitle(pdf_text('FiMi Student Progress Report - ' . $student_name));
+$pdf->SetAuthor(pdf_text('FiMi (FitMind) Academic Platform'));
 $pdf->AddPage();
 
-// Section 1: Formal Student Profile & Summary Table
-$pdf->SetTextColor(30, 36, 43);
-$pdf->SetFont('Helvetica', 'B', 10.5);
-$pdf->Cell(180, 6.5, '1. Student Information & Summary', 0, 1, 'L');
+// Section 1: Student & Overall Summary
+$pdf->SetFont('Helvetica', 'B', 11.5);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(0, 7, pdf_text('1. Student Profile & Performance Summary'), 0, 1, 'L');
 $pdf->Ln(1);
 
-$pdf->SetDrawColor(203, 213, 225);
-$pdf->SetLineWidth(0.25);
+$pdf->SetFillColor(248, 250, 252);
+$pdf->SetDrawColor(226, 232, 240);
 
-$meta_rows = [
-    ['Student Name', pdf_fit_text($student_name, 42), 'Student ID', $student_code],
-    ['Email Address', pdf_fit_text($student_email, 42), 'Total Attempts', (string) $total_attempts],
-    ['Cumulative Average', $avg_display, 'Academic Standing', $standing],
-    ['Curriculum Track', 'Business & Commerce', 'Generated Timestamp', date('d M Y, H:i') . ' MYT'],
-];
-
-foreach ($meta_rows as $mr) {
-    $pdf->SetFillColor(243, 245, 248);
-    $pdf->SetTextColor(71, 85, 105);
-    $pdf->SetFont('Helvetica', 'B', 8.5);
-    $pdf->Cell(34, 7.2, $mr[0], 1, 0, 'L', true);
-
-    $pdf->SetTextColor(30, 36, 43);
-    $pdf->SetFont('Helvetica', '', 8.8);
-    $pdf->Cell(58, 7.2, $mr[1], 1, 0, 'L', false);
-
-    $pdf->SetFillColor(243, 245, 248);
-    $pdf->SetTextColor(71, 85, 105);
-    $pdf->SetFont('Helvetica', 'B', 8.5);
-    $pdf->Cell(35, 7.2, $mr[2], 1, 0, 'L', true);
-
-    $pdf->SetTextColor(30, 36, 43);
-    $pdf->SetFont('Helvetica', '', 8.8);
-    $pdf->Cell(53, 7.2, $mr[3], 1, 1, 'L', false);
-}
-
-// Section 2: Recorded Quiz Attempt History
-$pdf->Ln(9);
-$pdf->SetTextColor(30, 36, 43);
-$pdf->SetFont('Helvetica', 'B', 10.5);
-$pdf->Cell(180, 6.5, '2. Recorded Quiz Attempt History', 0, 1, 'L');
-$pdf->Ln(1);
-
-$pdf->repeat_table_header = true;
-$pdf->renderAttemptTableHeader();
-
-$pdf->SetFont('Helvetica', '', 8.5);
-if (empty($attempts)) {
-    $pdf->SetTextColor(90, 101, 115);
-    $pdf->Cell(180, 11, 'No quiz attempts have been recorded for this student account.', 'B', 1, 'C');
-} else {
-    foreach ($attempts as $i => $row) {
-        $pct = (float) $row['score_percentage'];
-        $grade = fimi_grade($pct);
-        $pass = ($pct >= 50.0);
-        $fill = ($i % 2 === 1);
-
-        $pdf->SetFillColor(248, 249, 251);
-        $pdf->SetDrawColor(226, 232, 240);
-        $pdf->SetLineWidth(0.2);
-        $pdf->SetTextColor(30, 36, 43);
-
-        $pdf->Cell(20, 7.5, fimi_format_code('AT', (int) $row['attempt_id']), 'B', 0, 'C', $fill);
-        $pdf->Cell(58, 7.5, pdf_fit_text((string) $row['subject_name'], 36), 'B', 0, 'L', $fill);
-        $pdf->Cell(34, 7.5, date('d M Y, H:i', strtotime($row['attempt_date'])), 'B', 0, 'C', $fill);
-        $pdf->Cell(18, 7.5, (int) $row['correct_count'] . ' / ' . (int) $row['total_question'], 'B', 0, 'C', $fill);
-        $pdf->Cell(18, 7.5, number_format($pct, 1) . '%', 'B', 0, 'C', $fill);
-        $pdf->Cell(12, 7.5, $grade, 'B', 0, 'C', $fill);
-
-        if ($pass) {
-            $pdf->SetTextColor(20, 83, 45);
-            $status_label = 'PASSED';
-        } else {
-            $pdf->SetTextColor(127, 29, 29);
-            $status_label = 'REVIEW';
-        }
-        $pdf->SetFont('Helvetica', 'B', 7.8);
-        $pdf->Cell(20, 7.5, $status_label, 'B', 1, 'C', $fill);
-        $pdf->SetFont('Helvetica', '', 8.5);
-    }
-}
-
-$pdf->repeat_table_header = false;
-
-// Closing Official Verification Note & Educator Sign-Off
-if ($pdf->GetY() > 230) {
-    $pdf->AddPage();
-}
-
-$pdf->Ln(10);
-$pdf->SetDrawColor(203, 213, 225);
-$pdf->SetLineWidth(0.25);
-$pdf->SetFillColor(248, 249, 251);
+$pdf->SetFont('Helvetica', 'B', 9);
 $pdf->SetTextColor(71, 85, 105);
-$pdf->SetFont('Helvetica', 'I', 8);
+$pdf->Cell(34, 8, pdf_text('Student Name:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', '', 9.5);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(58, 8, pdf_text($student_name), 1, 0, 'L', true);
+
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->SetTextColor(71, 85, 105);
+$pdf->Cell(35, 8, pdf_text('Student ID:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', '', 9.5);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(53, 8, pdf_text($student_code), 1, 1, 'L', true);
+
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->SetTextColor(71, 85, 105);
+$pdf->Cell(34, 8, pdf_text('Email Address:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', '', 9);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(58, 8, pdf_text($student_email), 1, 0, 'L', true);
+
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->SetTextColor(71, 85, 105);
+$pdf->Cell(35, 8, pdf_text('Report Scope:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', '', 9);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(53, 8, pdf_text(mb_strimwidth($scope_label, 0, 28, '...')), 1, 1, 'L', true);
+
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->SetTextColor(71, 85, 105);
+$pdf->Cell(34, 8, pdf_text('Total Attempts:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', 'B', 9.5);
+$pdf->SetTextColor(29, 78, 216);
+$pdf->Cell(58, 8, pdf_text($total_attempts . ' Completed Quiz(zes)'), 1, 0, 'L', true);
+
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->SetTextColor(71, 85, 105);
+$pdf->Cell(35, 8, pdf_text('Average / Best:'), 1, 0, 'L', true);
+$pdf->SetFont('Helvetica', 'B', 9.5);
+if ($total_attempts === 0) {
+    $pdf->SetTextColor(100, 116, 139);
+    $avg_text = 'N/A';
+} elseif ($avg_score < 50.0) {
+    $pdf->SetTextColor(185, 28, 28);
+    $avg_text = number_format($avg_score, 1) . '% (' . fimi_grade($avg_score) . ') / Best ' . number_format($best_score, 0) . '%';
+} else {
+    $pdf->SetTextColor(22, 101, 52);
+    $avg_text = number_format($avg_score, 1) . '% (' . fimi_grade($avg_score) . ') / Best ' . number_format($best_score, 0) . '%';
+}
+$pdf->Cell(53, 8, pdf_text($avg_text), 1, 1, 'L', true);
+
+$pdf->Ln(7);
+
+// Section 2: Subject-by-Subject Breakdown (Total = 180mm)
+$pdf->SetFont('Helvetica', 'B', 11.5);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(0, 7, pdf_text('2. Subject Mastery Breakdown'), 0, 1, 'L');
+$pdf->Ln(1);
+
+$pdf->SetFillColor(29, 78, 216);
+$pdf->SetTextColor(255, 255, 255);
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->Cell(66, 8, pdf_text('Subject Track'), 1, 0, 'L', true);
+$pdf->Cell(22, 8, pdf_text('Attempts'), 1, 0, 'C', true);
+$pdf->Cell(24, 8, pdf_text('Average'), 1, 0, 'C', true);
+$pdf->Cell(24, 8, pdf_text('Best Score'), 1, 0, 'C', true);
+$pdf->Cell(18, 8, pdf_text('Grade'), 1, 0, 'C', true);
+$pdf->Cell(26, 8, pdf_text('Standing'), 1, 1, 'C', true);
+
+$pdf->SetFont('Helvetica', '', 9);
+$alt = false;
+foreach ($subject_stats as $st) {
+    $s_cnt = (int) $st['attempt_count'];
+    $s_avg = (float) $st['avg_score'];
+    $s_best = (float) $st['best_score'];
+
+    $pdf->SetFillColor($alt ? 248 : 255, $alt ? 250 : 255, $alt ? 252 : 255);
+    $pdf->SetTextColor(15, 23, 42);
+    $pdf->Cell(66, 8, pdf_text(mb_strimwidth($st['subject_name'], 0, 34, '...')), 1, 0, 'L', true);
+    $pdf->Cell(22, 8, (string) $s_cnt, 1, 0, 'C', true);
+    $pdf->Cell(24, 8, $s_cnt > 0 ? number_format($s_avg, 1) . '%' : '—', 1, 0, 'C', true);
+    $pdf->Cell(24, 8, $s_cnt > 0 ? number_format($s_best, 1) . '%' : '—', 1, 0, 'C', true);
+    $pdf->Cell(18, 8, $s_cnt > 0 ? fimi_grade($s_avg) : '—', 1, 0, 'C', true);
+
+    if ($s_cnt === 0) {
+        $pdf->SetTextColor(100, 116, 139);
+        $standing = 'NOT STARTED';
+    } elseif ($s_avg < 50.0) {
+        $pdf->SetTextColor(185, 28, 28);
+        $standing = 'REVIEW';
+    } else {
+        $pdf->SetTextColor(22, 101, 52);
+        $standing = 'ON TRACK';
+    }
+    $pdf->SetFont('Helvetica', 'B', 8);
+    $pdf->Cell(26, 8, pdf_text($standing), 1, 1, 'C', true);
+    $pdf->SetFont('Helvetica', '', 9);
+    $alt = !$alt;
+}
+
+$pdf->Ln(7);
+
+// Section 3: Attempt History Log (Total = 180mm)
+$pdf->SetFont('Helvetica', 'B', 11.5);
+$pdf->SetTextColor(15, 23, 42);
+$pdf->Cell(0, 7, pdf_text('3. Recorded Quiz Attempt History'), 0, 1, 'L');
+$pdf->Ln(1);
+
+$pdf->SetFillColor(29, 78, 216);
+$pdf->SetTextColor(255, 255, 255);
+$pdf->SetFont('Helvetica', 'B', 9);
+$pdf->Cell(20, 8, pdf_text('Attempt'), 1, 0, 'C', true);
+$pdf->Cell(58, 8, pdf_text('Subject Track'), 1, 0, 'L', true);
+$pdf->Cell(34, 8, pdf_text('Date & Time'), 1, 0, 'C', true);
+$pdf->Cell(18, 8, pdf_text('Correct'), 1, 0, 'C', true);
+$pdf->Cell(18, 8, pdf_text('Score'), 1, 0, 'C', true);
+$pdf->Cell(12, 8, pdf_text('Grade'), 1, 0, 'C', true);
+$pdf->Cell(20, 8, pdf_text('Status'), 1, 1, 'C', true);
+
+$pdf->SetFont('Helvetica', '', 8.8);
+if (!empty($attempts)) {
+    $alt = false;
+    foreach ($attempts as $row) {
+        $score = (float) $row['score_percentage'];
+        $grade = fimi_grade($score);
+        $status = $score < 50.0 ? 'REVIEW' : 'PASSED';
+
+        $pdf->SetFillColor($alt ? 248 : 255, $alt ? 250 : 255, $alt ? 252 : 255);
+        $pdf->SetTextColor(15, 23, 42);
+        $pdf->Cell(20, 7.5, pdf_text(fimi_format_code('AT', (int) $row['attempt_id'])), 1, 0, 'C', true);
+        $pdf->Cell(58, 7.5, pdf_text(mb_strimwidth($row['subject_name'], 0, 30, '...')), 1, 0, 'L', true);
+        $pdf->Cell(34, 7.5, pdf_text(date('Y-m-d H:i', strtotime($row['attempt_date']))), 1, 0, 'C', true);
+        $pdf->Cell(18, 7.5, (int) $row['correct_count'] . ' / ' . (int) $row['total_question'], 1, 0, 'C', true);
+
+        $pdf->SetFont('Helvetica', 'B', 8.8);
+        $pdf->SetTextColor($score < 50.0 ? 185 : 22, $score < 50.0 ? 28 : 101, $score < 50.0 ? 28 : 52);
+        $pdf->Cell(18, 7.5, number_format($score, 1) . '%', 1, 0, 'C', true);
+        $pdf->Cell(12, 7.5, pdf_text($grade), 1, 0, 'C', true);
+        $pdf->SetFont('Helvetica', 'B', 7.8);
+        $pdf->Cell(20, 7.5, pdf_text($status), 1, 1, 'C', true);
+        $pdf->SetFont('Helvetica', '', 8.8);
+
+        $alt = !$alt;
+    }
+} else {
+    $pdf->SetFillColor(248, 250, 252);
+    $pdf->SetTextColor(100, 116, 139);
+    $pdf->Cell(180, 11, pdf_text('No quiz attempts recorded for this selection yet.'), 1, 1, 'C', true);
+}
+
+$pdf->Ln(8);
+$pdf->SetFont('Helvetica', 'I', 8.5);
+$pdf->SetTextColor(100, 116, 139);
 $pdf->MultiCell(
     180,
-    4.6,
-    pdf_text(
-        'Note: Scores listed in this report are computed server-side from verified student quiz submissions stored in the '
-            . 'FiMi (FitMind) database. Passing threshold is 50.0%. This document is computer-generated and issued for internal '
-            . 'academic review purposes.'
-    ),
-    1,
-    'L',
-    true
+    5,
+    pdf_text('Grading Scale: A (>=85%), B (75-84.9%), C (60-74.9%), D (50-59.9%), F (<50% - Needs Revision). '
+        . 'This report is generated directly from verified FiMi MySQL records to prevent client-side tampering.')
 );
 
-$pdf->Ln(14);
-$sig_y = $pdf->GetY();
-$pdf->SetDrawColor(100, 110, 125);
-$pdf->SetLineWidth(0.3);
-$pdf->Line(15, $sig_y, 75, $sig_y);
-$pdf->Line(130, $sig_y, 195, $sig_y);
+if (ob_get_level() > 0) {
+    ob_end_clean();
+}
 
-$pdf->SetFont('Helvetica', 'B', 8);
-$pdf->SetTextColor(30, 36, 43);
-$pdf->SetXY(15, $sig_y + 1.5);
-$pdf->Cell(60, 4.5, 'Student Acknowledgement', 0, 0, 'L');
-$pdf->SetXY(130, $sig_y + 1.5);
-$pdf->Cell(65, 4.5, 'Subject Educator / Reviewer', 0, 1, 'L');
-
-$pdf->SetFont('Helvetica', '', 7.6);
-$pdf->SetTextColor(90, 101, 115);
-$pdf->SetX(15);
-$pdf->Cell(60, 4, pdf_fit_text($student_name, 34), 0, 0, 'L');
-$pdf->SetX(130);
-$pdf->Cell(65, 4, 'Name & Date:', 0, 1, 'L');
-
-$filename = 'FiMi_Progress_Report_' . date('Ymd') . '.pdf';
-$pdf->Output('D', $filename);
+$filename = 'FiMi_Progress_Report_' . $student_code . '_' . date('Ymd') . '.pdf';
+$pdf->Output($output_mode, $filename);
 exit;
