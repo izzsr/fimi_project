@@ -5,6 +5,9 @@ require_once __DIR__ . '/../includes/services.php';
 
 fimi_require_auth('Student');
 
+/** @var PDO|null $pdo */
+$pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+
 $page_title = 'Instant Assessment Feedback | FiMi (FitMind)';
 $page_layout = 'student';
 $active_nav = 'quizzes';
@@ -48,7 +51,7 @@ if (
     || (int) ($attempt_data['user_id'] ?? 0) !== $student_id
     || ($requested_attempt_id > 0 && $requested_attempt_id !== (int) ($attempt_data['attempt_id'] ?? 0))
 ) {
-    header('Location: take_quiz.php');
+    header('Location: take_quiz.php?notice=result_expired');
     exit;
 }
 
@@ -56,6 +59,18 @@ $score_percentage = (float) $attempt_data['score_percentage'];
 $is_pass = $score_percentage >= 50.0;
 $status_meta = fimi_status_meta($score_percentage, false);
 $grade_letter = fimi_grade($score_percentage);
+
+$hero_heading = match (true) {
+    $score_percentage >= 100.0 => 'Perfect Score! Outstanding Work!',
+    $score_percentage >= 85.0 => 'Excellent Mastery!',
+    $score_percentage >= 75.0 => 'Strong Pass — Keep It Up!',
+    $score_percentage >= 50.0 => 'Good Pass — Push Even Higher!',
+    default => 'Needs Revision — Review Below',
+};
+
+$correct_items = (int) $attempt_data['correct_count'];
+$total_items = (int) $attempt_data['total_question'];
+$wrong_items = max(0, $total_items - $correct_items);
 
 $ring_circ = 326.73; // 2 * pi * 52
 $ring_offset = round($ring_circ * (1 - max(0, min(100, $score_percentage)) / 100), 2);
@@ -72,10 +87,10 @@ require_once __DIR__ . '/../includes/header.php';
                     <span class="badge-pill <?php echo $is_pass ? 'badge-pill--success' : 'badge-pill--danger'; ?> badge-pill--uppercase">
                         Saved &amp; Submitted &middot; <?php echo e($attempt_data['attempt_code']); ?>
                     </span>
-                    <h1><?php echo $is_pass ? 'Attempt Completed!' : 'Needs Revision — Review Below'; ?></h1>
+                    <h1><?php echo e($hero_heading); ?></h1>
                     <p>
                         <strong><?php echo e($attempt_data['subject_name']); ?></strong> &middot;
-                        <?php echo (int) $attempt_data['correct_count']; ?> / <?php echo (int) $attempt_data['total_question']; ?> correct &middot;
+                        <?php echo $correct_items; ?> / <?php echo $total_items; ?> correct &middot;
                         Status: <strong><?php echo e($status_meta['label']); ?></strong>
                     </p>
                 </div>
@@ -96,13 +111,34 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
             </section>
 
-            <div class="section-header-row" style="margin-bottom:1rem;">
-                <h2>Itemized Results &amp; Teacher Rationales</h2>
-                <span class="inventory-count-pill"><?php echo (int) $attempt_data['total_question']; ?> Questions</span>
+            <div class="section-header-row quiz-review-toolbar" style="margin-bottom:1rem;">
+                <div>
+                    <h2>Itemized Results &amp; Teacher Rationales</h2>
+                    <span class="form-hint">Tip: Use Print Review to save this question-by-question feedback before starting another quiz.</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-pill js-print-review">Print Review</button>
+            </div>
+
+            <!-- Interactive Filter Chips (All / Wrong Only / Correct Only) -->
+            <div class="quiz-review-filters" role="group" aria-label="Filter quiz review cards">
+                <button type="button" class="subject-chip is-active js-review-filter" data-filter="all" aria-pressed="true">
+                    All Questions (<?php echo $total_items; ?>)
+                </button>
+                <button type="button" class="subject-chip js-review-filter" data-filter="wrong" aria-pressed="false">
+                    Incorrect (<?php echo $wrong_items; ?>)
+                </button>
+                <button type="button" class="subject-chip js-review-filter" data-filter="correct" aria-pressed="false">
+                    Correct (<?php echo $correct_items; ?>)
+                </button>
+            </div>
+
+            <div id="reviewFilterEmpty" class="empty-state is-hidden" style="margin-bottom:1rem;">
+                <p>No questions in this filter category.</p>
             </div>
 
             <?php foreach ($attempt_data['results'] as $res): ?>
-                <article class="review-card <?php echo $res['is_correct'] ? 'review-card--correct' : 'review-card--wrong'; ?>">
+                <article class="review-card <?php echo $res['is_correct'] ? 'review-card--correct' : 'review-card--wrong'; ?>"
+                    data-result="<?php echo $res['is_correct'] ? 'correct' : 'wrong'; ?>">
                     <div class="question-card-head">
                         <span class="question-number">Q<?php echo (int) $res['display_num']; ?> Result</span>
                         <span class="badge-pill <?php echo $res['is_correct'] ? 'badge-pill--success' : 'badge-pill--danger'; ?>">
@@ -131,9 +167,12 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endforeach; ?>
 
             <div class="quiz-submit-bar">
-                <a href="take_quiz.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-tonal btn-lg">Retake Quiz</a>
-                <div class="m3e-btn-group">
-                    <a href="generate_pdf.php" class="btn btn-outline btn-lg" data-loader-label="Generating PDF dossier…">Export PDF</a>
+                <div class="m3e-btn-group m3e-btn-group--wrap">
+                    <a href="view_notes.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-tonal btn-lg">Review Notes</a>
+                    <a href="take_quiz.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-outline btn-lg">Retake Quiz</a>
+                </div>
+                <div class="m3e-btn-group m3e-btn-group--wrap">
+                    <a href="generate_pdf.php?subject_id=<?php echo (int) $attempt_data['subject_id']; ?>" class="btn btn-outline btn-lg" data-loader-label="Generating PDF dossier…">Export PDF</a>
                     <a href="progress_history.php" class="btn btn-primary btn-lg">Progress History &rarr;</a>
                 </div>
             </div>
