@@ -1084,5 +1084,73 @@
 
             openM3eModal("teacherQuestionPreviewModal", this);
         });
+
+        /* ------------------------------------------------------------------
+           Student Quiz Arena: Remaining Counter & Unsaved Leave Protection
+           ------------------------------------------------------------------ */
+        var $quizForm = $("#quizForm");
+        if ($quizForm.length) {
+            var isSubmittingQuiz = false;
+
+            function syncRemainingText() {
+                var $cards = getQuizCards();
+                var total = $cards.length;
+                var answered = 0;
+                $cards.each(function () {
+                    if ($(this).find('input[type="radio"]:checked').length > 0) answered += 1;
+                });
+                var rem = Math.max(0, total - answered);
+                var $remEl = $("#quizRemainingText");
+                if ($remEl.length) {
+                    $remEl.text(rem === 0 ? "· All answered — ready to submit!" : "· " + rem + " remaining");
+                }
+            }
+
+            syncRemainingText();
+            $(document).on("change", '#quizForm input[type="radio"]', syncRemainingText);
+            $("#clearQuizBtn").on("click", function () {
+                setTimeout(syncRemainingText, 0);
+            });
+
+            $quizForm.on("submit", function () {
+                if ($quizForm.find(".is-unanswered-error").length === 0) {
+                    isSubmittingQuiz = true;
+                }
+            });
+
+            if ($quizForm.attr("data-warn-unsaved") === "true") {
+                window.addEventListener("beforeunload", function (e) {
+                    if (isSubmittingQuiz) return;
+                    if ($quizForm.find('input[type="radio"]:checked').length > 0) {
+                        e.preventDefault();
+                        e.returnValue = "";
+                    }
+                });
+            }
+        }
+
+        /* ------------------------------------------------------------------
+           Student Quiz Review: All / Incorrect / Correct Filter + Print
+           ------------------------------------------------------------------ */
+        $(document).on("click", ".js-review-filter", function () {
+            var $btn = $(this);
+            var mode = String($btn.attr("data-filter") || "all");
+            $(".js-review-filter").removeClass("is-active").attr("aria-pressed", "false");
+            $btn.addClass("is-active").attr("aria-pressed", "true");
+
+            var shown = 0;
+            $(".review-card[data-result]").each(function () {
+                var res = String($(this).attr("data-result") || "");
+                var match = (mode === "all" || res === mode);
+                $(this).toggleClass("is-hidden", !match);
+                if (match) shown += 1;
+            });
+
+            $("#reviewFilterEmpty").toggleClass("is-hidden", shown > 0);
+        });
+
+        $(document).on("click", ".js-print-review", function () {
+            window.print();
+        });
     });
 }(jQuery));
