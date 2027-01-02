@@ -70,10 +70,18 @@ function fimi_count_inquiries(PDO $pdo): int
     return (int) $pdo->query('SELECT COUNT(*) FROM inquiry')->fetchColumn();
 }
 
-function fimi_search_notes(PDO $pdo, int $subject_id = 0, string $keyword = ''): array
+function fimi_search_notes(PDO $pdo, int $subject_id = 0, string $keyword = '', string $sort = 'newest'): array
 {
     $keyword = mb_substr(trim($keyword), 0, 100);
-    $sql = 'SELECT rn.note_id, rn.subject_id, rn.topic_title, rn.content, rn.date_posted,
+    $order_by = match ($sort) {
+        'oldest' => 'rn.date_posted ASC, rn.note_id ASC',
+        'title_asc' => 'rn.topic_title ASC, rn.note_id DESC',
+        'updated' => 'COALESCE(rn.updated_at, rn.date_posted) DESC, rn.note_id DESC',
+        default => 'rn.date_posted DESC, rn.note_id DESC',
+    };
+
+    $sql = 'SELECT rn.note_id, rn.subject_id, rn.topic_title, rn.content,
+                   rn.date_posted, rn.updated_at,
                    s.subject_name, u.full_name AS author_name
             FROM revision_note rn
             INNER JOIN subject s ON s.subject_id = rn.subject_id
@@ -94,16 +102,23 @@ function fimi_search_notes(PDO $pdo, int $subject_id = 0, string $keyword = ''):
         $params[':kw3'] = $like;
     }
 
-    $sql .= ' ORDER BY rn.date_posted DESC, rn.note_id DESC';
+    $sql .= ' ORDER BY ' . $order_by;
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/* --------------------------------------------------------------------------
+   Student Services (Metrics, Subject Mastery, Filtered History, Quiz Engine)
+   -------------------------------------------------------------------------- */
+
 function fimi_get_student_metrics(PDO $pdo, int $student_id): array
 {
     $kpi = $pdo->prepare(
-        'SELECT COUNT(*) AS total_attempts, COALESCE(AVG(score_percentage), 0) AS avg_score
+        'SELECT COUNT(*) AS total_attempts,
+                COALESCE(AVG(score_percentage), 0) AS avg_score,
+                COALESCE(MAX(score_percentage), 0) AS best_score,
+                COALESCE(SUM(CASE WHEN score_percentage >= 50.00 THEN 1 ELSE 0 END), 0) AS passed_count
          FROM quiz_attempt
          WHERE user_id = :uid'
     );
@@ -120,25 +135,141 @@ function fimi_get_student_metrics(PDO $pdo, int $student_id): array
     return [
         'total_attempts' => (int) ($row['total_attempts'] ?? 0),
         'avg_score' => (float) ($row['avg_score'] ?? 0.0),
+        'best_score' => (float) ($row['best_score'] ?? 0.0),
+        'passed_count' => (int) ($row['passed_count'] ?? 0),
         'active_modules' => $mod_count,
     ];
 }
 
-function fimi_get_student_attempts(PDO $pdo, int $student_id, int $limit = 0, int $offset = 0): array
+function fimi_get_student_subject_stats(PDO $pdo, int $student_id): array
 {
-    $sql = 'SELECT qa.attempt_id, qa.subject_id, qa.total_question, qa.correct_count,
+    // Unique named placeholders required for PDO::ATTR_EMULATE_PREPARES => false
+    $stmt = $pdo->prepare(
+        'SELECT
+            s.subject_id,
+            s.subject_name,
+            s.curriculum_level,
+            (SELECT COUNT(*) FROM revision_note rn WHERE rn.subject_id = s.subject_id AND rn.is_active = 1) AS active_notes,
+            (SELECT COUNT(*) FROM quiz_question qq WHERE qq.subject_id = s.subject_id AND qq.is_active = 1) AS active_questions,
+            (SELECT COUNT(*) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id AND qa.user_id = :uid1) AS attempt_count,
+            (SELECT COALESCE(AVG(qa.score_percentage), 0) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id AND qa.user_id = :uid2) AS avg_score,
+            (SELECT COALESCE(MAX(qa.score_percentage), 0) FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id AND qa.user_id = :uid3) AS best_score,
+            (SELECT qa.score_percentage FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id AND qa.user_id = :uid4 ORDER BY qa.attempt_date DESC, qa.attempt_id DESC LIMIT 1) AS latest_score,
+            (SELECT qa.attempt_date FROM quiz_attempt qa WHERE qa.subject_id = s.subject_id AND qa.user_id = :uid5 ORDER BY qa.attempt_date DESC, qa.attempt_id DESC LIMIT 1) AS last_attempt_date
+         FROM subject s
+         WHERE s.is_active = 1
+         ORDER BY s.subject_id ASC'
+    );
+    $stmt->execute([
+        ':uid1' => $student_id,
+        ':uid2' => $student_id,
+        ':uid3' => $student_id,
+        ':uid4' => $student_id,
+        ':uid5' => $student_id,
+    ]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function fimi_build_student_attempt_where(int $student_id, int $subject_id, string $status): array
+{
+    $clauses = ['qa.user_id = :uid'];
+    $params = [':uid' => [$student_id, PDO::PARAM_INT]];
+
+    if ($subject_id > 0) {
+        $clauses[] = 'qa.subject_id = :sid';
+        $params[':sid'] = [$subject_id, PDO::PARAM_INT];
+    }
+
+    match ($status) {
+        'review' => $clauses[] = 'qa.score_percentage < 50.00',
+        'passed' => $clauses[] = 'qa.score_percentage >= 50.00',
+        'excellent' => $clauses[] = 'qa.score_percentage >= 85.00',
+        default => null,
+    };
+
+    return [implode(' AND ', $clauses), $params];
+}
+
+function fimi_count_student_attempts(
+    PDO $pdo,
+    int $student_id,
+    int $subject_id = 0,
+    string $status = 'all'
+): int {
+    [$where, $params] = fimi_build_student_attempt_where($student_id, $subject_id, $status);
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM quiz_attempt qa WHERE {$where}");
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
+    }
+    $stmt->execute();
+    return (int) $stmt->fetchColumn();
+}
+
+function fimi_get_student_summary(
+    PDO $pdo,
+    int $student_id,
+    int $subject_id = 0,
+    string $status = 'all'
+): array {
+    [$where, $params] = fimi_build_student_attempt_where($student_id, $subject_id, $status);
+    $stmt = $pdo->prepare(
+        "SELECT COUNT(*) AS total_attempts,
+                COALESCE(AVG(qa.score_percentage), 0) AS avg_score,
+                COALESCE(MAX(qa.score_percentage), 0) AS best_score,
+                COALESCE(SUM(CASE WHEN qa.score_percentage >= 50.00 THEN 1 ELSE 0 END), 0) AS passed_count
+         FROM quiz_attempt qa
+         WHERE {$where}"
+    );
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
+    }
+    $stmt->execute();
+    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $total = (int) ($row['total_attempts'] ?? 0);
+    $passed = (int) ($row['passed_count'] ?? 0);
+
+    return [
+        'total_attempts' => $total,
+        'avg_score' => (float) ($row['avg_score'] ?? 0.0),
+        'best_score' => (float) ($row['best_score'] ?? 0.0),
+        'passed_count' => $passed,
+        'pass_rate' => $total > 0 ? round(($passed / $total) * 100, 1) : 0.0,
+    ];
+}
+
+function fimi_get_student_attempts(
+    PDO $pdo,
+    int $student_id,
+    int $limit = 0,
+    int $offset = 0,
+    int $subject_id = 0,
+    string $status = 'all',
+    string $sort = 'date_desc'
+): array {
+    [$where, $params] = fimi_build_student_attempt_where($student_id, $subject_id, $status);
+
+    $order_by = match ($sort) {
+        'date_asc' => 'qa.attempt_date ASC, qa.attempt_id ASC',
+        'score_desc' => 'qa.score_percentage DESC, qa.attempt_date DESC',
+        'score_asc' => 'qa.score_percentage ASC, qa.attempt_date DESC',
+        default => 'qa.attempt_date DESC, qa.attempt_id DESC',
+    };
+
+    $sql = "SELECT qa.attempt_id, qa.subject_id, qa.total_question, qa.correct_count,
                    qa.score_percentage, qa.attempt_date, s.subject_name
             FROM quiz_attempt qa
             INNER JOIN subject s ON s.subject_id = qa.subject_id
-            WHERE qa.user_id = :uid
-            ORDER BY qa.attempt_date DESC, qa.attempt_id DESC';
+            WHERE {$where}
+            ORDER BY {$order_by}";
 
     if ($limit > 0) {
         $sql .= ' LIMIT :lim OFFSET :off';
     }
 
     $stmt = $pdo->prepare($sql);
-    $stmt->bindValue(':uid', $student_id, PDO::PARAM_INT);
+    foreach ($params as $k => [$val, $type]) {
+        $stmt->bindValue($k, $val, $type);
+    }
     if ($limit > 0) {
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->bindValue(':off', max(0, $offset), PDO::PARAM_INT);
